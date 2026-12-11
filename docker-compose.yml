@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: swarai
+      POSTGRES_PASSWORD: swarai
+      POSTGRES_DB: swarai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swarai -d swarai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      SWARAI_DATABASE_URL: postgresql+psycopg://swarai:swarai@db:5432/swarai
+      SWARAI_JWT_SECRET: ${SWARAI_JWT_SECRET:-dev-only-change-me}
+      SWARAI_ENVIRONMENT: ${SWARAI_ENVIRONMENT:-development}
+      SWARAI_FRONTEND_DIR: /frontend
+      SWARAI_AGNES_API_KEY: ${SWARAI_AGNES_API_KEY:-}
+      SWARAI_AGNES_MODEL: ${SWARAI_AGNES_MODEL:-agnes-2.5-flash}
+    volumes:
+      - ./frontend:/frontend:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

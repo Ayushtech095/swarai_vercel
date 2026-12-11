@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>swarai · riyaz, but make it fun</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0a12; --ink:#f4f1ff; --muted:#9b97b3; --line:rgba(255,255,255,.09);
+  --panel:rgba(22,20,34,.72); --field:rgba(255,255,255,.05);
+  --lime:#c6ff3d; --pink:#ff4fa3; --cyan:#3ee8ff; --orange:#ffb23e; --violet:#8b6bff;
+  --accent:var(--lime); --accent-ink:#0b0a12; --saffron:var(--orange);
+  --ok:var(--lime); --flat:var(--cyan); --sharp:var(--pink); --timing:var(--orange); --missed:#6c6884;
+  --target:#f4f1ff; --band:rgba(139,107,255,.24); --grid:rgba(255,255,255,.055);
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* drifting colour blobs + film grain behind everything */
+body::before{content:"";position:fixed;inset:-20%;z-index:-2;pointer-events:none;filter:blur(70px);opacity:.55;
+  background:radial-gradient(28% 32% at 18% 20%,#ff4fa3 0,transparent 70%),radial-gradient(30% 30% at 82% 12%,#8b6bff 0,transparent 70%),
+             radial-gradient(26% 30% at 70% 85%,#3ee8ff 0,transparent 70%),radial-gradient(22% 24% at 20% 88%,#c6ff3d 0,transparent 70%);
+  animation:drift 26s ease-in-out infinite alternate}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+@keyframes drift{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(4%,-3%) rotate(8deg)}100%{transform:translate(-3%,4%) rotate(-6deg)}}
+@media (prefers-reduced-motion:reduce){body::before{animation:none}*{transition:none!important;animation:none!important}}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.wrap{max-width:1000px;margin:0 auto;padding:22px 16px 56px}
+
+/* header */
+.top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:14px}
+h1{font:800 46px/.9 var(--display);margin:0;letter-spacing:-.04em}
+h1 span{display:inline-block;margin-left:4px;padding:2px 10px 4px;border-radius:12px;font-size:.62em;vertical-align:.32em;letter-spacing:-.02em;
+  background:linear-gradient(120deg,var(--lime),var(--cyan));color:var(--bg);transform:rotate(-6deg)}
+.sub{margin:6px 0 0;color:var(--muted);font-size:14px}
+.topright{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.streak{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font:700 13px var(--display);
+  background:rgba(255,178,62,.12);border:1px solid rgba(255,178,62,.35);color:var(--orange)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:4px;background:var(--panel);backdrop-filter:blur(14px)}
+.seg button{border:0;background:none;color:var(--muted);font:700 14px var(--display);padding:8px 18px;border-radius:999px;cursor:pointer;transition:.2s}
+.seg button[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+.seg button:disabled{cursor:default;opacity:.6}
+
+/* cards */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:18px;margin-bottom:16px;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 20px 60px -30px rgba(0,0,0,.8)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:6px;font:700 11px var(--display);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+select{appearance:none;-webkit-appearance:none;font:500 14px var(--sans);color:var(--ink);background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239b97b3' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;
+  border:1px solid var(--line);border-radius:14px;padding:10px 36px 10px 14px;width:100%;cursor:pointer;transition:border-color .2s}
+select:hover{border-color:rgba(255,255,255,.22)}
+select option{background:#1a1826;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--lime);height:38px;margin:0}
+.toggles{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.toggles label{display:flex;align-items:center;gap:10px;font:600 14px var(--sans);cursor:pointer;padding:8px 14px 8px 8px;border-radius:999px;background:var(--field);border:1px solid var(--line);transition:.2s}
+.toggles label:has(input:checked){border-color:rgba(198,255,61,.45);background:rgba(198,255,61,.08)}
+.toggles input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;margin:0;cursor:pointer;transition:.2s;flex:none}
+.toggles input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--ink);transition:.2s}
+.toggles input:checked{background:var(--lime)}
+.toggles input:checked::after{left:17px;background:var(--bg)}
+
+/* stage */
+.notice{border:1px solid rgba(255,178,62,.35);background:rgba(255,178,62,.08);color:#ffd9a0;padding:9px 14px;border-radius:14px;font-size:13.5px;margin-bottom:12px}
+.rangebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px;margin-bottom:10px;padding:8px 14px;border-radius:14px;background:rgba(62,232,255,.08);border:1px solid rgba(62,232,255,.3)}
+.rangebar b{color:var(--cyan)}
+#chart{width:100%;height:300px;display:block;border-radius:18px;background:rgba(5,4,10,.55);border:1px solid var(--line)}
+.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.btn{font:800 16px var(--display);border-radius:999px;padding:12px 26px;cursor:pointer;border:1px solid transparent;transition:transform .15s,box-shadow .2s;letter-spacing:-.01em}
+.btn:active{transform:scale(.96)}
+.btn.primary{background:var(--lime);color:var(--accent-ink);box-shadow:0 0 0 0 rgba(198,255,61,.5),0 10px 30px -10px rgba(198,255,61,.7)}
+.btn.primary:hover{box-shadow:0 0 0 6px rgba(198,255,61,.15),0 10px 30px -8px rgba(198,255,61,.8)}
+#start:not(:disabled){animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(198,255,61,0),0 10px 30px -8px rgba(198,255,61,.8)}}
+.btn.ghost{background:var(--field);color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:rgba(255,255,255,.25)}
+.btn:disabled{opacity:.5;cursor:default;animation:none}
+.link{background:none;border:0;padding:0;color:var(--cyan);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.link:disabled{color:var(--muted);cursor:default}
+.readout{font:700 16px var(--mono);min-width:150px;padding:8px 14px;border-radius:999px;background:var(--field);border:1px solid var(--line);text-align:center}
+.meter{width:90px;height:8px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;flex:none}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--lime),var(--cyan),var(--pink));border-radius:99px}
+#status{color:var(--muted);font-size:14px;flex:1;min-width:220px}
+.stagefoot{display:flex;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.legend{display:flex;gap:4px 14px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{width:10px;height:10px}
+
+/* results */
+.resgrid{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center}
+@media (max-width:620px){.resgrid{grid-template-columns:1fr;justify-items:start}}
+.ring{--p:0;--rc:var(--lime);width:150px;height:150px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(var(--rc) calc(var(--p)*1%),rgba(255,255,255,.08) 0);box-shadow:0 0 50px -12px var(--rc)}
+.ringIn{width:122px;height:122px;border-radius:50%;background:#12101c;display:grid;place-content:center;text-align:center}
+.ringIn b{font:800 50px/1 var(--display);letter-spacing:-.04em}
+.ringIn span{color:var(--muted);font:600 12px var(--mono)}
+.gradeRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grade{font:800 30px/1.05 var(--display);letter-spacing:-.03em}
+.badge{font:800 12px var(--display);padding:5px 11px;border-radius:999px;background:linear-gradient(120deg,var(--pink),var(--orange));color:#fff;transform:rotate(-3deg);text-transform:uppercase;letter-spacing:.05em}
+.gradeNote{color:var(--muted);margin-top:6px;max-width:54ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 6px}
+.stats div{padding:12px 14px;border-radius:18px;background:var(--field);border:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.stats b{display:block;font:800 24px var(--display);letter-spacing:-.03em;color:var(--sc,var(--ink))}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
+.chip{border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);border-radius:14px;padding:6px 11px;font:700 13px var(--display);min-width:74px}
+.chip span{display:block;color:var(--muted);font:500 11px var(--mono)}
+.feedback{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+@media (max-width:700px){.feedback{grid-template-columns:1fr}}
+.feedback section{padding:16px;border-radius:18px;background:var(--field);border:1px solid var(--line)}
+.feedback h3{font:800 18px var(--display);margin:0 0 8px;letter-spacing:-.02em}
+.feedback ul,.feedback ol{margin:0;padding-left:20px}
+.feedback li{margin:6px 0}
+.feedback li::marker{color:var(--lime);font-weight:700}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.foot{color:var(--muted);font-size:12.5px;margin:8px 4px;opacity:.8}
+/* account */
+.account{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;color:var(--muted)}
+.account b{color:var(--ink);font-family:var(--display)}
+.pill{font:700 13px var(--display);padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:rgba(255,255,255,.25)}
+.switch{font-size:13.5px}
+/* Agnes AI */
+.agnes-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font:700 13px var(--display);cursor:pointer;
+  background:rgba(139,107,255,.14);border:1px solid rgba(139,107,255,.45);color:#cbbdff;transition:.2s}
+.agnes-pill:hover{border-color:rgba(139,107,255,.8)}
+.agnes-pill i{width:8px;height:8px;border-radius:50%;background:var(--missed);flex:none}
+.agnes-pill[data-state="ready"] i{background:var(--lime);box-shadow:0 0 10px var(--lime)}
+.agnes-pill[data-state="error"] i{background:var(--orange)}
+.by{display:inline-block;vertical-align:3px;margin-left:6px;font:700 10.5px var(--display);text-transform:uppercase;letter-spacing:.06em;
+  padding:3px 8px;border-radius:999px;background:rgba(139,107,255,.18);color:#cbbdff}
+.by.plain{background:rgba(255,255,255,.07);color:var(--muted)}
+.agnes-head{margin:0 0 10px;font:700 16px/1.35 var(--display);color:#e3dbff}
+.cta{margin-top:10px;font-size:13.5px;color:var(--muted)}
+.skel{list-style:none;margin-left:-20px}
+.skel span{display:block;height:12px;border-radius:6px;margin:10px 0;
+  background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(139,107,255,.25),rgba(255,255,255,.05));background-size:200% 100%;animation:shimmer 1.3s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
+.thinking{color:#cbbdff;font-size:13.5px;margin:2px 0 4px}
+.askAgnes{margin-top:12px;padding:16px;border-radius:18px;background:rgba(139,107,255,.07);border:1px solid rgba(139,107,255,.3)}
+.askAgnes h3{font:800 18px var(--display);margin:0 0 10px;letter-spacing:-.02em}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;margin-bottom:10px}
+.chat:empty{display:none}
+.msg{max-width:85%;padding:9px 13px;border-radius:16px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.msg.me{align-self:flex-end;background:var(--lime);color:var(--bg);border-bottom-right-radius:5px}
+.msg.agnes{align-self:flex-start;background:rgba(255,255,255,.07);border:1px solid var(--line);border-bottom-left-radius:5px}
+.msg.err{align-self:flex-start;background:rgba(255,79,163,.1);border:1px solid rgba(255,79,163,.4);color:#ffb3d6}
+.msg.typing::after{content:"●●●";letter-spacing:2px;opacity:.6;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.chatForm{display:flex;gap:8px}
+.chatForm input{flex:1;min-width:0;font:15px var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:999px;padding:11px 16px}
+.chatForm input:focus{border-color:rgba(139,107,255,.7);outline:none}
+.chatForm .btn{padding:10px 20px}
+.suggest{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.suggest button{font:600 12.5px var(--sans);color:#cbbdff;background:rgba(139,107,255,.1);border:1px solid rgba(139,107,255,.35);border-radius:999px;padding:6px 11px;cursor:pointer}
+.suggest button:hover{border-color:rgba(139,107,255,.8)}
+dialog{background:#15131f;color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:24px;width:min(460px,92vw);box-shadow:0 30px 80px -20px rgba(0,0,0,.9)}
+dialog::backdrop{background:rgba(5,4,10,.7);backdrop-filter:blur(6px)}
+dialog h2{font:800 28px var(--display);margin:0;letter-spacing:-.03em}
+dialog h2 span{background:linear-gradient(120deg,#8b6bff,#3ee8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+dialog form{display:flex;flex-direction:column;gap:14px}
+dialog .sub{margin:0}
+dialog input{font:15px var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:14px;padding:11px 14px;text-transform:none;letter-spacing:0}
+dialog input:focus{border-color:rgba(139,107,255,.7);outline:none}
+dialog details summary{cursor:pointer;color:var(--muted);font-size:13.5px}
+dialog details[open] summary{margin-bottom:10px}
+.hint{margin:-6px 0 0;font-size:12.5px;color:var(--muted)}
+.err{margin:0;color:#ff8ac0;font-size:13.5px}
+.okmsg{margin:0;color:var(--lime);font-size:13.5px}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:50;width:100%;height:100%;background:none;border:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1>swar<span>ai</span></h1>
+    <p class="sub">Sing or play. See exactly where you drifted. Get coached by Agnes AI. Run it back.</p>
+  </div>
+  <div class="topright">
+  <span class="account" id="account" hidden></span>
+  <button class="agnes-pill" id="agnesPill" type="button" data-state="off"><i></i><span id="agnesPillText">Agnes AI · connect</span></button>
+  <span class="streak" id="streak" hidden></span>
+  <div class="seg" role="tablist" aria-label="What are you practising?">
+    <button role="tab" id="tabVoice" aria-selected="true">Voice</button>
+    <button role="tab" id="tabInst" aria-selected="false">Instrument</button>
+  </div>
+  </div>
+</header>
+
+<section class="panel" aria-label="Practice settings">
+  <fieldset id="setup">
+    <div class="grid">
+      <label class="field">Melody<select id="song"></select></label>
+      <label class="field" id="voiceField">Your voice
+        <select id="voice"><option value="55">Low (most men)</option><option value="62" selected>Medium</option><option value="69">High (most women, children)</option></select></label>
+      <label class="field" id="instField" hidden>Instrument
+        <select id="inst"><option value="keyboard">Keyboard / harmonium</option><option value="flute">Flute / bansuri</option><option value="violin">Violin</option><option value="guitar">Guitar (single notes)</option></select></label>
+      <label class="field"><span>Tempo · <span id="bpmOut"></span> BPM</span><input id="bpm" type="range" min="40" max="140"></label>
+      <label class="field">Level
+        <select id="level"><option value="beginner">Beginner (forgiving)</option><option value="intermediate" selected>Intermediate</option><option value="pro">Advanced (strict)</option></select></label>
+      <label class="field">Pitch checked
+        <select id="pitchMode"><option value="relative">Relative, in any key</option><option value="absolute">Absolute, exact pitch</option></select></label>
+      <label class="field">Note names
+        <select id="names"><option value="western">Western (C D E)</option><option value="sargam">Sargam (Sa Re Ga)</option></select></label>
+      <label class="field">Reference melody
+        <select id="refMode"><option value="along">Play along with me</option><option value="listen">Play once first, then I perform</option><option value="off">Off</option></select></label>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="drone"> Tanpura drone (Sa–Pa)</label>
+      <label><input type="checkbox" id="metro"> Click on every beat</label>
+      <label><input type="checkbox" id="demo"> Demo singer (no mic)</label>
+    </div>
+  </fieldset>
+</section>
+
+<section class="panel" aria-label="Performance">
+  <div class="notice" id="hpNotice">Wear headphones. Otherwise the mic picks up the <span id="hpWhat">reference</span> and scores notes you didn't perform.</div>
+  <div class="rangebar" id="rangeBar" hidden>
+    <span>Practising <b id="rangeText"></b> only.</span>
+    <button class="link" id="fullMelody">Back to the full melody</button>
+  </div>
+  <canvas id="chart" role="img" aria-label="Pitch chart of the melody"></canvas>
+  <div class="controls">
+    <button class="btn primary" id="start">Start</button>
+    <button class="btn ghost" id="stop" hidden>Stop</button>
+    <span class="readout" id="live" aria-label="Detected note">–</span>
+    <span class="meter" title="Mic level"><i id="meter"></i></span>
+    <span id="status" aria-live="polite">Pick a melody and press Start. You'll get four clicks, then come in on the first note.</span>
+  </div>
+  <div class="stagefoot">
+    <div class="legend" aria-hidden="true">
+      <span><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#c6ff3d"/></svg>in tune</span>
+      <span><svg viewBox="0 0 10 10"><path d="M1 2h8L5 9z" fill="#3ee8ff"/></svg>flat</span>
+      <span><svg viewBox="0 0 10 10"><path d="M1 8h8L5 1z" fill="#ff4fa3"/></svg>sharp</span>
+      <span>shaded band = allowed range</span>
+    </div>
+    <div><span id="latencyText"></span> · <button class="link" id="calibrate">Calibrate</button> <button class="link" id="resetLatency" hidden>Reset</button></div>
+  </div>
+  <div class="stagefoot" id="history" hidden>
+    <span id="historyText"></span>
+    <button class="link" id="clearHistory">Clear history</button>
+  </div>
+</section>
+
+<section class="panel" id="results" hidden aria-label="Results">
+  <div class="resgrid">
+    <div class="ring" id="ring"><div class="ringIn"><b id="scoreBig"></b><span>/ 100</span></div></div>
+    <div>
+      <div class="gradeRow"><div class="grade" id="grade"></div><span class="badge" id="badge" hidden></span></div>
+      <div class="gradeNote" id="gradeNote"></div>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="chips" id="chips"></div>
+  <div class="feedback">
+    <section><h3>What to work on <span class="by" id="tipsBy"></span></h3><p class="agnes-head" id="agnesHeadline" hidden></p><ul id="tips"></ul><div class="cta" id="agnesCta" hidden></div></section>
+    <section><h3>Next 10 minutes <span class="by" id="planBy"></span></h3><ol id="plan"></ol></section>
+  </div>
+  <section class="askAgnes" id="askAgnes" hidden aria-label="Ask Agnes AI about this take">
+    <h3>Ask Agnes <span class="by">Agnes AI</span></h3>
+    <div class="chat" id="chatLog" aria-live="polite"></div>
+    <form class="chatForm" id="chatForm"><input id="chatInput" maxlength="500" autocomplete="off" placeholder="Ask about this take, e.g. how do I stop going flat?" aria-label="Your question for Agnes"><button class="btn primary" id="chatSend" type="submit">Ask</button></form>
+    <div class="suggest" id="chatSuggest"></div>
+  </section>
+  <div class="actions">
+    <button class="btn ghost" id="loopWeak" hidden></button>
+    <button class="btn primary" id="again">Run it back</button>
+  </div>
+</section>
+
+<dialog id="authDialog" aria-labelledby="authTitle">
+  <form id="authForm" novalidate>
+    <h2 id="authTitle">Sign in</h2>
+    <p class="sub">Keep your takes, streaks and personal bests across devices.</p>
+    <label class="field" id="nameField" hidden>Display name<input id="authName" autocomplete="nickname" maxlength="60"></label>
+    <label class="field">Email<input id="authEmail" type="email" autocomplete="email" required></label>
+    <label class="field">Password<input id="authPassword" type="password" minlength="8" maxlength="128" autocomplete="current-password" required></label>
+    <p class="err" id="authError" role="alert" hidden></p>
+    <div class="actions"><button class="btn primary" id="authSubmit" type="submit">Sign in</button><button class="btn ghost" type="button" id="authCancel">Cancel</button></div>
+    <p class="sub switch"><span id="authSwitchText">New here?</span> <button type="button" class="link" id="authSwitch">Create an account</button></p>
+  </form>
+</dialog>
+<dialog id="agnesDialog" aria-labelledby="agnesTitle">
+  <form id="agnesForm" novalidate>
+    <h2 id="agnesTitle"><span>Agnes AI</span> coach</h2>
+    <p class="sub">Agnes reads your note-by-note results after every take, coaches you like a teacher would, and answers your questions. Your audio never leaves this device; only the scores are sent.</p>
+    <label class="field">Agnes API key<input id="agnesKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key from platform.agnes-ai.com"></label>
+    <p class="hint">Saved in this browser only. Fine for personal practice, but never publish a page with your key inside it.</p>
+    <label class="field">Model<select id="agnesModel">
+      <option value="agnes-2.5-flash">Agnes 2.5 Flash (recommended)</option>
+      <option value="agnes-1.5-flash">Agnes 1.5 Flash (fastest)</option>
+      <option value="agnes-2.0-flash">Agnes 2.0 Flash (older)</option>
+    </select></label>
+    <details><summary>Advanced</summary>
+      <label class="field">API base URL<input id="agnesBase" type="url" spellcheck="false" placeholder="https://apihub.agnes-ai.com/v1"></label>
+      <p class="hint" style="margin-top:6px">Point this at your own server proxy to keep the key off the page. The key field can then stay empty.</p>
+    </details>
+    <p class="err" id="agnesError" role="alert" hidden></p>
+    <p class="okmsg" id="agnesOk" role="status" hidden></p>
+    <div class="actions"><button class="btn primary" type="submit">Save</button><button class="btn ghost" type="button" id="agnesTest">Test connection</button><button class="btn ghost" type="button" id="agnesClose">Close</button></div>
+    <p class="hint"><button type="button" class="link" id="agnesForget">Remove saved key</button></p>
+  </form>
+</dialog>
+<canvas id="confetti" aria-hidden="true"></canvas>
+<p class="foot">Single notes only, no chords. Timing is measured after removing your device's audio delay (use Calibrate for the most accurate timing). Your audio never leaves this device. With Agnes AI connected, only the note-by-note scores are sent to Agnes for coaching.</p>
+</div>
+
+<script>
+'use strict';
+const $ = sel => document.querySelector(sel);
+
+/* ───────────── Tuning constants ───────────── */
+const FRAME_MS = 30;                 // how often the mic is read
+const YIN_WINDOW = 1024;             // samples compared per lag
+const YIN_THRESHOLD = 0.15;          // lower = stricter pitch confidence
+const MIN_GATE_RMS = 0.006;          // anything quieter is treated as silence
+const EARLY_WINDOW_S = 0.3;          // a note may start this early and still count
+const PITCH_WEIGHT = 0.6, TIMING_WEIGHT = 0.4;
+const ASSUMED_INPUT_LATENCY_S = 0.03;
+const HISTORY_KEY = 'swarai.history.v2', LATENCY_KEY = 'swarai.latency', DAYS_KEY = 'swarai.days';
+
+/* ───────────── Music data ───────────── */
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const KOMAL = '̱', TIVRA = '̍', DOT_BELOW = '̣', DOT_ABOVE = '̇';
+// [syllable, mark]: komal notes are underlined, tivra Ma gets a vertical stroke
+const SARGAM = [['Sa',''],['Re',KOMAL],['Re',''],['Ga',KOMAL],['Ga',''],['Ma',''],['Ma',TIVRA],['Pa',''],['Dha',KOMAL],['Dha',''],['Ni',KOMAL],['Ni','']];
+const SEMITONE = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+
+// spec: "NOTE:beats" separated by spaces, R = rest. sa = the note treated as Sa.
+// Built-in copy for offline use; replaced by GET /api/melodies when the backend is reachable.
+let SONGS = [
+  {slug:'twinkle', title:'Twinkle Twinkle Little Star', bpm:84, sa:60, spec:'C4:1 C4:1 G4:1 G4:1 A4:1 A4:1 G4:2 F4:1 F4:1 E4:1 E4:1 D4:1 D4:1 C4:2'},
+  {slug:'ode-to-joy', title:'Ode to Joy', bpm:100, sa:60, spec:'E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 E4:1.5 D4:.5 D4:2'},
+  {slug:'mary-lamb', title:'Mary Had a Little Lamb', bpm:96, sa:60, spec:'E4:1 D4:1 C4:1 D4:1 E4:1 E4:1 E4:2 D4:1 D4:1 D4:2 E4:1 G4:1 G4:2'},
+  {slug:'happy-birthday', title:'Happy Birthday (lines 1–2)', bpm:90, sa:60, spec:'G4:.75 G4:.25 A4:1 G4:1 C5:1 B4:2 R:1 G4:.75 G4:.25 A4:1 G4:1 D5:1 C5:2'},
+  {slug:'amazing-grace', title:'Amazing Grace (line 1)', bpm:72, sa:67, spec:'D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 G4:2 E4:1 D4:3'},
+  {slug:'sargam-aarohan', title:'Sargam: Sa Re Ga Ma (aarohan)', bpm:80, sa:60, spec:'C4:1 D4:1 E4:1 F4:1 G4:1 A4:1 B4:1 C5:2'},
+  {slug:'bhupali-aarohan', title:'Raag Bhupali (aarohan)', bpm:72, sa:60, spec:'C4:1 D4:1 E4:1 G4:1 A4:1 C5:2'},
+  {slug:'yaman-scale', title:'Raag Yaman (scale, ascending)', bpm:72, sa:60, spec:'C4:1 D4:1 E4:1 F#4:1 G4:1 A4:1 B4:1 C5:2'},
+  {slug:'alankar-1', title:'Alankar: Sa Re Ga, Re Ga Ma…', bpm:76, sa:60, spec:'C4:.5 D4:.5 E4:1 D4:.5 E4:.5 F4:1 E4:.5 F4:.5 G4:1 F4:.5 G4:.5 A4:1 G4:.5 A4:.5 B4:1 A4:.5 B4:.5 C5:2'},
+];
+
+// center = MIDI note the melody is moved near; tolCents / timingMs = Intermediate level
+const PROFILES = {
+  voice:    {minHz:75,  maxHz:1100, center:62, tolCents:50, timingMs:200},
+  keyboard: {minHz:65,  maxHz:2100, center:60, tolCents:50, timingMs:120, fixedPitch:true},
+  flute:    {minHz:250, maxHz:2100, center:74, tolCents:40, timingMs:150},
+  violin:   {minHz:190, maxHz:2600, center:69, tolCents:35, timingMs:150},
+  guitar:   {minHz:80,  maxHz:1300, center:57, tolCents:40, timingMs:150},
+};
+const LEVELS = {beginner:{pitch:1.5, timing:1.5}, intermediate:{pitch:1, timing:1}, pro:{pitch:.6, timing:.7}};
+
+/* ───────────── Small helpers ───────────── */
+const median = a => { if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y), n=s.length; return n%2 ? s[(n-1)/2] : (s[n/2-1]+s[n/2])/2; };
+const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+const clamp = (x,lo,hi) => Math.max(lo, Math.min(hi, x));
+const ramp = (x, good, bad) => clamp((bad-x)/(bad-good), 0, 1);   // 1 at/below good, 0 at/above bad
+const wrapOctave = x => (((x+6)%12)+12)%12-6;
+const midiToHz = m => 440*2**((m-69)/12);
+const hzToMidi = f => 69+12*Math.log2(f/440);
+const signed = x => (x>0?'+':x<0?'−':'')+Math.abs(Math.round(x));
+const joinList = a => a.length<2 ? a.join('') : a.slice(0,-1).join(', ')+' and '+a.at(-1);
+const store = {
+  get(k, fallback){ try{ const v=localStorage.getItem(k); return v===null ? fallback : JSON.parse(v); }catch{ return fallback; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} },
+};
+
+/* ───────────── State ───────────── */
+const state = {
+  mode:'voice', notes:[], secPerBeat:.6, saMidi:60, range:null,
+  run:null, calibrating:false, take:null, result:null,
+  history: store.get(HISTORY_KEY, {}),
+  latency: store.get(LATENCY_KEY, null),   // seconds; null = not calibrated
+};
+
+const currentSong = () => SONGS[+$('#song').value];
+const profile = () => PROFILES[state.mode==='voice' ? 'voice' : $('#inst').value];
+const isRelative = () => $('#pitchMode').value==='relative';
+const verb = () => state.mode==='voice' ? 'sing' : 'play';
+function tolerances(){
+  const p=profile(), l=LEVELS[$('#level').value];
+  return {pitch:Math.round(p.tolCents*l.pitch), timing:Math.round(p.timingMs*l.timing)};
+}
+
+/* ───────────── Melody ───────────── */
+function noteToMidi(name){
+  const m=/^([A-G])(#?)(\d)$/.exec(name);
+  return 12*(+m[3]+1) + SEMITONE[m[1]] + (m[2]?1:0);
+}
+function parseMelody(spec){
+  let beat=0; const out=[];
+  for(const token of spec.split(' ')){
+    const [name, len]=token.split(':'), beats=+len;
+    if(name!=='R') out.push({idx:out.length, midi:noteToMidi(name), beat, beats});
+    beat+=beats;
+  }
+  return out;
+}
+const noteStart = n => n.beat*state.secPerBeat;
+const noteEnd = n => (n.beat+n.beats)*state.secPerBeat;
+const melodyLength = () => Math.max(...state.notes.map(noteEnd));
+const noteAt = t => state.notes.find(n => t>=noteStart(n)-.1 && t<noteEnd(n));
+
+function loadMelody(){
+  const song=currentSong(), p=profile();
+  let notes=parseMelody(song.spec);
+  // move the melody by whole octaves so it sits in the performer's range
+  const centre = state.mode==='voice' ? +$('#voice').value : p.center;
+  const shift = 12*Math.round((centre - median(notes.map(n=>n.midi)))/12);
+  notes = notes.map(n=>({...n, midi:n.midi+shift}));
+  state.saMidi = song.sa+shift;
+  if(state.range){
+    const slice=notes.slice(state.range.from, state.range.to+1), b0=slice[0].beat;
+    notes=slice.map(n=>({...n, beat:n.beat-b0}));
+  }
+  state.notes=notes;
+  state.secPerBeat=60/+$('#bpm').value;
+  $('#rangeBar').hidden=!state.range;
+  if(state.range) $('#rangeText').textContent=`notes ${state.range.from+1}–${state.range.to+1}`;
+  drawChart();
+}
+
+/* ───────────── Note names ───────────── */
+function westernName(midi){ const m=Math.round(midi); return NOTE_NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1); }
+function sargamName(midi){
+  const d=Math.round(midi)-state.saMidi, octave=Math.floor(d/12), [syl, mark]=SARGAM[((d%12)+12)%12];
+  let s=syl[0]+mark+syl.slice(1);
+  if(octave<0) s+=DOT_BELOW.repeat(-octave);      // mandra saptak
+  if(octave>0) s+=DOT_ABOVE.repeat(octave);       // taar saptak
+  return s;
+}
+const label = midi => $('#names').value==='sargam' ? sargamName(midi) : westernName(midi);
+
+/* ───────────── Pitch ───────────── */
+// Octave slips are forgiven for voices and in Relative mode, never for instruments in Absolute mode.
+function pitchError(sung, target, keyShift){
+  const d=sung-keyShift-target;
+  return (isRelative() || state.mode==='voice') ? wrapOctave(d) : d;
+}
+
+// YIN pitch detector on the newest part of the buffer. Returns Hz, or 0 if unsure.
+function detectPitch(buf, sampleRate, minHz, maxHz){
+  const maxLag=Math.min(Math.floor(sampleRate/minHz), buf.length-YIN_WINDOW-3);
+  const minLag=Math.max(2, Math.floor(sampleRate/maxHz));
+  const start=buf.length-YIN_WINDOW-maxLag-2;
+  const d=new Float32Array(maxLag+2);
+  for(let lag=1; lag<=maxLag+1; lag++){
+    let sum=0;
+    for(let i=0;i<YIN_WINDOW;i++){ const x=buf[start+i]-buf[start+i+lag]; sum+=x*x; }
+    d[lag]=sum;
+  }
+  let running=0; d[0]=1;
+  for(let lag=1; lag<=maxLag+1; lag++){ running+=d[lag]; d[lag]=running ? d[lag]*lag/running : 1; }
+  let lag=minLag;
+  for(; lag<=maxLag; lag++){
+    if(d[lag]<YIN_THRESHOLD){ while(lag<maxLag && d[lag+1]<d[lag]) lag++; break; }
+  }
+  if(lag>maxLag) return 0;
+  const a=d[lag-1], b=d[lag], c=d[lag+1], den=a+c-2*b;
+  return sampleRate/(lag + (den ? (a-c)/(2*den) : 0));
+}
+function rmsOf(buf, from){ let s=0; for(let i=from;i<buf.length;i++) s+=buf[i]*buf[i]; return Math.sqrt(s/(buf.length-from)); }
+
+/* ───────────── Sound ───────────── */
+function scheduleClick(ctx, t, {accent=false, level=.3}={}){
+  const o=ctx.createOscillator(), g=ctx.createGain();
+  o.frequency.value=accent?1500:1000;
+  g.gain.setValueAtTime(level,t); g.gain.exponentialRampToValueAtTime(.001,t+.05);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+.06);
+}
+function scheduleTone(ctx, midi, t, dur){
+  const o=ctx.createOscillator(), g=ctx.createGain(), end=t+dur*.95;
+  o.type='triangle'; o.frequency.value=midiToHz(midi);
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.18,t+.02);
+  g.gain.setValueAtTime(.18,end-.04); g.gain.linearRampToValueAtTime(0,end);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(end+.01);
+}
+// Tanpura: four strings (Pa, Sa, Sa, low Sa) plucked in a slow cycle
+function scheduleDrone(ctx, saMidi, from, until){
+  const out=ctx.createGain(); out.gain.value=.55; out.connect(ctx.destination);
+  const sa=saMidi-12, strings=[sa-5, sa, sa, sa-12], cycle=3.2, gap=cycle/4;
+  for(let t=from; t<until; t+=cycle) strings.forEach((m,i)=>pluck(ctx, out, midiToHz(m), t+i*gap, cycle*1.3));
+}
+function pluck(ctx, out, hz, t, dur){
+  const lp=ctx.createBiquadFilter(), g=ctx.createGain();
+  lp.type='lowpass'; lp.Q.value=2;
+  lp.frequency.setValueAtTime(2600,t); lp.frequency.exponentialRampToValueAtTime(700,t+dur);
+  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.07,t+.015); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  for(const detune of [-4,4]){   // two slightly detuned saws give the jawari shimmer
+    const o=ctx.createOscillator(); o.type='sawtooth'; o.frequency.value=hz; o.detune.value=detune;
+    o.connect(lp); o.start(t); o.stop(t+dur+.05);
+  }
+  lp.connect(g).connect(out);
+}
+
+/* ───────────── Mic ───────────── */
+async function openMic(ctx, fftSize){
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+  const analyser=ctx.createAnalyser(); analyser.fftSize=fftSize;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  return {stream, analyser};
+}
+function micError(err){
+  if(!window.isSecureContext || !navigator.mediaDevices) return 'The microphone only works on an https page, or on a file opened directly in Chrome or Edge. Tick “Demo singer” to try it without a mic.';
+  if(err?.name==='NotAllowedError') return 'Microphone access was blocked. Allow it from the icon in the address bar, then press Start again.';
+  if(err?.name==='NotFoundError') return 'No microphone was found. Plug one in, or tick “Demo singer”.';
+  return `Couldn't open the microphone (${err?.name||'unknown error'}). Tick “Demo singer” to try it without a mic.`;
+}
+const estimateLatency = ctx => (ctx.baseLatency||0)+(ctx.outputLatency||0)+ASSUMED_INPUT_LATENCY_S;
+
+/* ───────────── A take ───────────── */
+async function startTake(){
+  if(state.run || state.calibrating) return;
+  $('#start').disabled=true;                      // guards against double clicks while the mic opens
+  const demo=$('#demo').checked, refMode=$('#refMode').value;
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  try{ await ctx.resume(); }catch{}
+  let mic=null;
+  if(!demo){
+    try{ mic=await openMic(ctx, 4096); }
+    catch(err){ setStatus(micError(err)); ctx.close(); $('#start').disabled=false; return; }
+  }
+  const spb=state.secPerBeat, length=melodyLength(), lead=.4;
+  const listenStart=ctx.currentTime+lead;
+  const listenLength = refMode==='listen' ? length+2*spb : 0;
+  const t0 = listenStart+listenLength+4*spb;     // the moment the first note is due
+
+  if(refMode==='listen') state.notes.forEach(n=>scheduleTone(ctx, n.midi, listenStart+noteStart(n), n.beats*spb));
+  for(let i=0;i<4;i++) scheduleClick(ctx, t0-(4-i)*spb, {accent:i===0});
+  if($('#metro').checked) for(let b=0; b*spb<length; b++) scheduleClick(ctx, t0+b*spb, {level:.12});
+  if(refMode==='along') state.notes.forEach(n=>scheduleTone(ctx, n.midi, t0+noteStart(n), n.beats*spb));
+  if($('#drone').checked) scheduleDrone(ctx, state.saMidi, listenStart, t0+length+.8);
+
+  const run = state.run = {
+    ctx, demo, refMode, t0, length, listenStart, listenEnd:listenStart+listenLength,
+    stream:mic?.stream, analyser:mic?.analyser, profile:profile(),
+    latency: demo ? 0 : (state.latency ?? estimateLatency(ctx)),
+    latencySource: demo ? 'demo' : (state.latency!=null ? 'calibrated' : 'estimated'),
+    startedAt:ctx.currentTime, noise:[], gate:MIN_GATE_RMS, gateSet:false,
+    frames:[], energy:[], buf:mic ? new Float32Array(4096) : null,
+    demoPlan: demo ? state.notes.map(n=>({cents:-15+35*(Math.random()+Math.random()-1), delay:Math.random()*Math.min(.14, n.beats*spb*.3)})) : null,
+  };
+  resetTake();
+  setRunning(true);
+  run.timer=setInterval(()=>tick(run), FRAME_MS);
+}
+
+function tick(run){
+  const now=run.ctx.currentTime, t=now-run.t0;
+  let midi=null, rms=0;
+  if(run.demo) ({midi, rms}=demoSample(run, t));
+  else{
+    run.analyser.getFloatTimeDomainData(run.buf);
+    rms=rmsOf(run.buf, run.buf.length-2048);
+    // measure room noise in the silent lead-in, then set the loudness gate from it
+    if(now-run.startedAt < .38) run.noise.push(rms);
+    else if(!run.gateSet){ run.gate=clamp(median(run.noise)*3, MIN_GATE_RMS, .04); run.gateSet=true; }
+    if(run.gateSet && rms>run.gate){
+      const hz=detectPitch(run.buf, run.ctx.sampleRate, run.profile.minHz, run.profile.maxHz);
+      if(hz>0) midi=hzToMidi(hz);
+    }
+  }
+  const heardAt=t-run.latency;                     // time on the performer's beat grid
+  if(t>-.5){ run.energy.push({t:heardAt, rms}); if(midi!==null) run.frames.push({t:heardAt, midi, rms}); }
+
+  $('#meter').style.width=Math.min(100, rms/.08*100)+'%';
+  $('#live').textContent = midi!==null ? `${label(midi)} · ${Math.round(midiToHz(midi))} Hz` : '–';
+  updatePhaseStatus(run, now);
+  const playhead = now<run.listenEnd ? now-run.listenStart : heardAt;
+  requestDraw(run.frames, playhead);
+  if(t>run.length+.6) finishTake(false);
+}
+
+function demoSample(run, t){
+  const i=state.notes.findIndex((n,k)=>t>=noteStart(n)+run.demoPlan[k].delay && t<noteEnd(n)-.05);
+  if(i<0) return {midi:null, rms:.001};
+  const keyOffset=isRelative() ? 2 : 0;          // the demo singer picks their own key
+  return {midi: state.notes[i].midi+keyOffset+run.demoPlan[i].cents/100+.15*Math.sin(t*34)+(Math.random()-.5)*.1, rms:.05};
+}
+
+function updatePhaseStatus(run, now){
+  const spb=state.secPerBeat, countStart=run.t0-4*spb;
+  const msg = now<run.listenEnd ? 'Listen to the melody…'
+    : now<countStart ? 'Get ready…'
+    : now<run.t0 ? `Count-in ${Math.min(4, Math.floor((now-countStart)/spb)+1)} of 4…`
+    : verb()==='sing' ? 'Sing.' : 'Play.';
+  if(msg!==run.lastMsg){ setStatus(msg); run.lastMsg=msg; }
+}
+
+function finishTake(stoppedByUser){
+  const run=state.run; if(!run) return;
+  clearInterval(run.timer); state.run=null;
+  run.stream?.getTracks().forEach(tr=>tr.stop());
+  const stoppedAt=run.ctx.currentTime-run.t0-run.latency;
+  run.ctx.close();
+  setRunning(false);
+  $('#meter').style.width='0'; $('#live').textContent='–';
+  if(stoppedByUser && stoppedAt<.3){ setStatus('Stopped before the melody began.'); drawChart(); return; }
+  state.take={frames:run.frames, energy:run.energy, demo:run.demo, latencySource:run.latencySource,
+              stoppedAt: stoppedByUser ? stoppedAt : Infinity};
+  scoreTake(true);
+}
+
+/* ───────────── Scoring ───────────── */
+// A repeated note only counts as started if there was a break or a clear dip in loudness just before it.
+function isReattack(frames, energy, f, windowStart){
+  const i=frames.indexOf(f), from=Math.max(f.t-.15, windowStart);
+  if(i<=0 || (f.t-frames[i-1].t>.07 && frames[i-1].t>=from-.07)) return true;
+  let min=Infinity;
+  for(const e of energy){ if(e.t>=f.t) break; if(e.t>=from) min=Math.min(min, e.rms); }
+  return min < f.rms*.55;
+}
+function findOnset(w, take, shift, tol){
+  const limit=Math.max(tol.pitch*2.5, 120);
+  for(const f of take.frames){
+    if(f.t<w.from) continue;
+    if(f.t>=w.to) break;
+    const toThis=Math.abs(pitchError(f.midi, w.n.midi, shift));
+    if(toThis*100>limit) continue;
+    // must be nearer this note than the one before, or a neighbour's tail looks like an early start
+    if(w.prevMidi!==undefined && !w.repeated && Math.abs(pitchError(f.midi, w.prevMidi, shift))<=toThis) continue;
+    if(!w.repeated || isReattack(take.frames, take.energy, f, w.from)) return f.t;
+  }
+  return null;
+}
+
+function analyseTake(take){
+  const notes=state.notes, tol=tolerances(), p=profile(), frames=take.frames;
+  const windows=notes.map((n,i)=>{
+    const s=noteStart(n), e=noteEnd(n), prev=notes[i-1];
+    return {n, s, to:e-.04, prevMidi:prev?.midi,
+      from: Math.max(s-EARLY_WINDOW_S, prev ? (noteStart(prev)+noteEnd(prev))/2 : -Infinity),
+      repeated: !!prev && prev.midi===n.midi && Math.abs(noteEnd(prev)-s)<.01};
+  });
+
+  // Relative mode: find the key the performer actually used and score within it
+  let shift=0;
+  if(isRelative()){
+    const diffs=[];
+    windows.forEach(w=>frames.forEach(f=>{ if(f.t>=w.s && f.t<w.to) diffs.push(wrapOctave(f.midi-w.n.midi)); }));
+    shift=median(diffs);
+  }
+
+  const results=windows.map(w=>{
+    const r={idx:w.n.idx, midi:w.n.midi, played:false, score:0, pitchCredit:0, timeCredit:0};
+    if(w.s>=take.stoppedAt) return {...r, status:'skipped'};
+    const onset=findOnset(w, take, shift, tol);
+    const heard=frames.filter(f=>f.t>=(onset ?? w.s) && f.t<w.to);
+    if(heard.length < (w.to-w.s<.25 ? 2 : 3)) return {...r, status:'missed'};
+    const settled=heard.slice(heard.length>>2);   // ignore the scoop into the note
+    r.played=true;
+    r.err=median(settled.map(f=>pitchError(f.midi, w.n.midi, shift)*100));
+    r.dev=onset===null ? null : (onset-w.s)*1000;
+    const absErr=Math.abs(r.err);
+    r.pitchCredit = p.fixedPitch && absErr>tol.pitch ? 0 : ramp(absErr, .5*tol.pitch, 2.5*tol.pitch);
+    r.timeCredit = r.dev===null ? 0 : ramp(Math.abs(r.dev), .5*tol.timing, 2.5*tol.timing);
+    r.score = PITCH_WEIGHT*r.pitchCredit + TIMING_WEIGHT*r.timeCredit;
+    r.status = absErr>tol.pitch ? (r.err<0?'flat':'sharp')
+      : r.dev===null ? 'held'
+      : Math.abs(r.dev)>tol.timing ? (r.dev>0?'late':'early') : 'ok';
+    return r;
+  });
+
+  const counted=results.filter(r=>r.status!=='skipped'), played=counted.filter(r=>r.played);
+  if(played.length<2) return null;
+  const timed=played.filter(r=>r.dev!==null);
+  return {
+    notes:results, shift, tol,
+    overall: 100*mean(counted.map(r=>r.score)),
+    pitchAvg: mean(played.map(r=>Math.abs(r.err))),
+    inTune: played.filter(r=>Math.abs(r.err)<=tol.pitch).length/counted.length,
+    timingAvg: timed.length ? mean(timed.map(r=>Math.abs(r.dev))) : null,
+    drift: timed.length ? median(timed.map(r=>r.dev)) : 0,
+    bias: median(played.map(r=>r.err)),
+    pitchScore: mean(played.map(r=>r.pitchCredit)),
+    timeScore: mean(played.map(r=>r.timeCredit)),
+    counted: counted.length, heard: played.length,
+    stoppedEarly: counted.length<results.length,
+  };
+}
+
+function scoreTake(isNewTake){
+  const res=analyseTake(state.take);
+  if(!res){
+    state.result=null; $('#results').hidden=true;
+    setStatus(`Not enough clear notes were heard. Move closer to the mic, ${verb()} a little louder, and try again.`);
+    drawChart({frames:state.take.frames});
+    return;
+  }
+  state.result=res;
+  res.badge=null;
+  const syncing = isNewTake && !state.take.demo && !!api.user;
+  if(syncing){
+    saveTake(res);           // the server decides PB / streak badges
+  } else if(isNewTake && !state.take.demo){
+    const prev=state.history[historyKey()]||[];
+    if(prev.length && Math.round(res.overall)>Math.max(...prev)) res.badge='New PB';
+    recordHistory(res.overall);
+    const days=recordPracticeDay();
+    if(!res.badge && days>1 && isFirstTakeToday) res.badge=`Day ${days} streak`;
+  }
+  if(isNewTake && res.overall>=85) launchConfetti();
+  renderResults(res);
+  if(!syncing) renderHistory();
+  drawChart({frames:state.take.frames, result:res});
+  if(isNewTake) setStatus(state.take.demo ? 'Demo take scored. Demo takes are not saved to your history.'
+    : syncing ? 'Scored. Saving to your account…' : 'Scored. Read the notes below, then go again.');
+}
+
+/* ───────────── Feedback ───────────── */
+function weakestPhrase(res){
+  const n=res.notes.filter(r=>r.status!=='skipped'), size=4;
+  if(state.range || n.length<=size) return null;
+  let worst=null;
+  for(let i=0;i+size<=n.length;i++){
+    const avg=mean(n.slice(i,i+size).map(r=>r.score));
+    if(!worst || avg<worst.avg) worst={avg, from:n[i].idx, to:n[i+size-1].idx};
+  }
+  return worst && worst.avg<.85 ? worst : null;
+}
+
+function buildTips(res, take){
+  const tips=[], p=profile(), tol=res.tol, bpm=+$('#bpm').value;
+  const nm=r=>`${label(r.midi)} (note ${r.idx+1})`;
+  const missed=res.notes.filter(r=>r.status==='missed');
+  const held=res.notes.filter(r=>r.status==='held');
+  const off=res.notes.filter(r=>r.played && Math.abs(r.err)>tol.pitch).sort((a,b)=>Math.abs(b.err)-Math.abs(a.err)).slice(0,3);
+
+  if(missed.length) tips.push(`I couldn't hear ${joinList(missed.slice(0,4).map(nm))}${missed.length>4?' and a few more':''}. ${state.mode==='voice'?'Give them more voice':'Play them more firmly'} and hold each one to the end of its beat.`);
+  for(const r of off){
+    if(p.fixedPitch) tips.push(`${nm(r)}: that was the wrong key, about ${Math.abs(r.err/100).toFixed(1)} semitones ${r.err<0?'low':'high'}. Check the fingering slowly.`);
+    else if(r.err<0) tips.push(`${nm(r)} sits ${Math.round(-r.err)}¢ flat. Hear it a shade higher in your head before you go for it.`);
+    else tips.push(`${nm(r)} sits ${Math.round(r.err)}¢ sharp. Relax into it rather than pushing up to it.`);
+  }
+  if(held.length) tips.push(`${joinList(held.slice(0,4).map(nm))} ran straight on from the note before. Repeated notes need a fresh start: ${state.mode==='voice'?'a tiny break, or a new “ta”':'re-strike, re-tongue or change bow'}.`);
+  if(!p.fixedPitch && Math.abs(res.bias)>=15 && off.length<2)
+    tips.push(`Across the whole take you lean ${Math.round(Math.abs(res.bias))}¢ ${res.bias<0?'flat':'sharp'}${isRelative()?', measured in your own key':''}.`);
+  if(Math.abs(res.drift)>tol.timing*.6)
+    tips.push(`You come in about ${Math.round(Math.abs(res.drift))} ms ${res.drift>0?'behind':'ahead of'} the beat on almost every note.`
+      + (take.latencySource==='estimated' ? ' If that feels wrong, press Calibrate: the delay on your device may differ from the estimate.' : ''));
+  else if(res.timingAvg!==null && res.timingAvg>tol.timing)
+    tips.push(`Your note starts wander by about ${Math.round(res.timingAvg)} ms. Try ${Math.max(40, bpm-15)} BPM with the beat click on.`);
+  if(isRelative() && Math.abs(res.shift)>=.5)
+    tips.push(`You ${verb()==='sing'?'sang':'played'} about ${Math.abs(res.shift).toFixed(1)} semitones ${res.shift>0?'higher':'lower'} than the reference. That's fine: Relative mode scores you in your own key.`);
+  if(!tips.length){
+    const lvl=$('#level').value;
+    tips.push(lvl==='pro' ? `Clean take. Push the tempo to ${Math.min(140,bpm+10)} BPM or pick a harder melody.`
+      : `Clean take. Try ${Math.min(140,bpm+10)} BPM, or move up to ${lvl==='beginner'?'Intermediate':'Advanced'}.`);
+  }
+  return tips;
+}
+
+function buildPlan(res, phrase){
+  const steps=[], bpm=+$('#bpm').value, slow=Math.max(40, Math.round(bpm*.8));
+  if(phrase) steps.push(`Loop notes ${phrase.from+1}–${phrase.to+1} at ${slow} BPM with the reference playing along, until it feels easy (about 4 min).`);
+  const pitchIssues=res.notes.some(r=>r.status==='flat'||r.status==='sharp');
+  if(pitchIssues && !profile().fixedPitch)
+    steps.push(`${$('#drone').checked?'With the tanpura on,':'Turn on the tanpura and'} hold each flagged note against Sa for five slow breaths (3 min).`);
+  if(res.timingAvg!==null && res.timingAvg>res.tol.timing*.7)
+    steps.push(`Clap the rhythm along with the beat click before you ${verb()} it (2 min).`);
+  if(steps.length<2 && !pitchIssues) steps.push(`${verb()==='sing'?'Sing':'Play'} it once at a faster tempo to stretch yourself (2 min).`);
+  steps.push('Record one full take and compare it with this score.');
+  return steps;
+}
+
+function summaryLine(res){
+  const pre = res.stoppedEarly ? `Scored on the ${res.counted} notes before you stopped. ` : '';
+  const {pitchScore:ps, timeScore:ts}=res;
+  if(ps>.85 && ts>.85) return pre+'Pitch and timing both held up well.';
+  if(ps<ts-.1) return pre+'Your timing was steady. Pitch is where you lost the points.';
+  if(ts<ps-.1) return pre+'Your pitch was solid. Timing cost you the most.';
+  return pre+'Pitch and timing both need some work.';
+}
+
+const STATUS = {
+  ok:{c:'var(--ok)', t:'on target'}, flat:{c:'var(--flat)', t:'↓ flat'}, sharp:{c:'var(--sharp)', t:'↑ sharp'},
+  late:{c:'var(--timing)', t:'late'}, early:{c:'var(--timing)', t:'early'}, held:{c:'var(--timing)', t:'held over'},
+  missed:{c:'var(--missed)', t:'not heard'}, skipped:{c:'var(--line)', t:'not reached'},
+};
+
+function renderResults(res){
+  const o=Math.round(res.overall);
+  animateScore(o);
+  $('#grade').textContent = o>=90?'You ate that.' : o>=75?'Solid take.' : o>=55?'Getting there.' : 'Warm-up round.';
+  const badge=$('#badge'); badge.hidden=!res.badge; badge.textContent=res.badge||'';
+  $('#gradeNote').textContent=summaryLine(res);
+  const stats=[
+    [`${Math.round(res.pitchAvg)}¢`, 'Average pitch error'],
+    [`${Math.round(res.inTune*100)}%`, `Notes in tune (±${res.tol.pitch}¢)`],
+    [res.timingAvg===null ? '—' : `±${Math.round(res.timingAvg)} ms`, 'Average timing error'],
+    [`${res.heard}/${res.counted}`, 'Notes heard'],
+  ];
+  const statColors=['var(--cyan)','var(--lime)','var(--orange)','var(--pink)'];
+  $('#stats').innerHTML=stats.map(([v,k],i)=>`<div style="--sc:${statColors[i]}"><b>${v}</b>${k}</div>`).join('');
+  $('#chips').innerHTML=res.notes.map(r=>{
+    const s=STATUS[r.status];
+    const detail = r.played ? `${signed(r.err)}¢ · ${r.dev===null?'—':signed(r.dev)+' ms'}` : s.t;
+    return `<div class="chip" style="--c:${s.c}" title="${s.t}">${r.idx+1} · ${label(r.midi)}<span>${detail}</span></div>`;
+  }).join('');
+  const phrase=weakestPhrase(res);
+  res.phrase=phrase;
+  resetAgnesChat();
+  if(agnesReady()) requestAgnesCoaching(res);
+  else showMeasuredCoaching(res, null);
+  const loop=$('#loopWeak');
+  loop.hidden=!phrase;
+  if(phrase){ loop.textContent=`Loop the weakest phrase (notes ${phrase.from+1}–${phrase.to+1})`; loop.onclick=()=>practisePhrase(phrase); }
+  $('#chart').setAttribute('aria-label', `Pitch chart. Score ${o} out of 100. ${res.heard} of ${res.counted} notes heard, ${Math.round(res.inTune*100)}% in tune.`);
+  $('#results').hidden=false;
+}
+
+function practisePhrase(phrase){
+  state.range={from:phrase.from, to:phrase.to};
+  const slow=Math.max(40, Math.round(+$('#bpm').value*.8));
+  $('#bpm').value=slow; $('#bpmOut').textContent=slow;
+  resetTake(); loadMelody(); renderHistory();
+  setStatus(`Notes ${phrase.from+1}–${phrase.to+1} loaded at ${slow} BPM. Press Start when you're ready.`);
+  $('#start').focus();
+}
+
+/* ───────────── History ───────────── */
+function historyKey(){
+  return [currentSong().title, state.mode, state.mode==='instrument'?$('#inst').value:'', state.range?`${state.range.from}-${state.range.to}`:''].join('|');
+}
+function recordHistory(score){
+  const h=(state.history[historyKey()] ||= []);
+  h.push(Math.round(score)); if(h.length>20) h.splice(0, h.length-20);
+  store.set(HISTORY_KEY, state.history);
+}
+let historyRequest=0;
+async function renderHistory(){
+  if(api.user){
+    const ticket=++historyRequest;
+    try{
+      const points=await api.request(`/progress/history?${qs({melody:currentSong().slug, mode:state.mode,
+        instrument:state.mode==='instrument'?$('#inst').value:null, range_start:state.range?.from, range_end:state.range?.to, limit:12})}`);
+      if(ticket===historyRequest){ lastServerHistory=points.map(p=>Math.round(p.score)); showHistory(lastServerHistory); }
+    }catch{}
+    return;
+  }
+  showHistory(state.history[historyKey()]||[]);
+}
+function showHistory(h){
+  $('#history').hidden=!h.length;
+  if(!h.length) return;
+  $('#historyText').textContent=`Your takes on this ${state.range?'phrase':'melody'}: ${h.join(' → ')}`
+    + (h.length>1 ? `  (${signed(h.at(-1)-h[0])} since the first)` : '');
+}
+
+/* ───────────── Latency calibration ───────────── */
+// Plays 8 clicks and listens for them (speakers) or for your claps (headphones).
+async function calibrate(){
+  if(state.run || state.calibrating) return;
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  try{ await ctx.resume(); }catch{}
+  let mic;
+  try{ mic=await openMic(ctx, 2048); }catch(err){ setStatus(micError(err)); ctx.close(); return; }
+  state.calibrating=true; setRunning(true, true);
+  const buf=new Float32Array(2048), sr=ctx.sampleRate, first=ctx.currentTime+1.2, interval=.6, clicks=[];
+  for(let i=0;i<8;i++){ clicks.push(first+i*interval); scheduleClick(ctx, first+i*interval, {accent:true, level:.6}); }
+  setStatus('Calibrating. Take headphones off so the mic hears the 8 clicks, or clap exactly on each click if you keep them on.');
+  const noise=[], hits=[]; let threshold=null, lastHit=-1;
+  await new Promise(resolve=>{
+    const timer=setInterval(()=>{
+      const now=ctx.currentTime;
+      mic.analyser.getFloatTimeDomainData(buf);
+      let peak=0; for(const x of buf) peak=Math.max(peak, Math.abs(x));
+      $('#meter').style.width=Math.min(100, peak*150)+'%';
+      if(now<first-.3) noise.push(peak);
+      else{
+        threshold ??= Math.max(.05, median(noise)*4);
+        const bufStart=now-buf.length/sr;
+        for(let i=0;i<buf.length;i++){
+          const ts=bufStart+i/sr;
+          if(ts<lastHit+.25) continue;
+          if(Math.abs(buf[i])>threshold){ hits.push(ts); lastHit=ts; break; }
+        }
+      }
+      if(now>first+8*interval+.4){ clearInterval(timer); resolve(); }
+    }, 10);
+  });
+  mic.stream.getTracks().forEach(t=>t.stop()); ctx.close();
+  state.calibrating=false; setRunning(false); $('#meter').style.width='0';
+  const diffs=hits.map(h=>h-clicks.reduce((a,b)=>Math.abs(b-h)<Math.abs(a-h)?b:a)).filter(d=>d>-.1 && d<.4);
+  if(diffs.length<4){ setStatus("Couldn't hear the clicks clearly. Turn the volume up (or clap louder) and try again."); return; }
+  state.latency=clamp(median(diffs), 0, .35);
+  store.set(LATENCY_KEY, state.latency);
+  updateLatencyText();
+  setStatus(`Delay measured: ${Math.round(state.latency*1000)} ms. Timing scores now account for it.`);
+}
+function updateLatencyText(){
+  const cal=state.latency!=null;
+  $('#latencyText').textContent = cal ? `Audio delay: ${Math.round(state.latency*1000)} ms (measured)` : 'Audio delay: estimated';
+  $('#resetLatency').hidden=!cal;
+}
+
+/* ───────────── Chart ───────────── */
+let palette=null, drawPending=false;
+function readPalette(){
+  const cs=getComputedStyle(document.documentElement), v=k=>cs.getPropertyValue(k).trim();
+  return {ok:'#c6ff3d', flat:'#3ee8ff', sharp:'#ff4fa3', muted:'#6c6884', band:v('--band'), ink:v('--ink'), target:v('--target'), grid:v('--grid')};
+}
+function requestDraw(frames, playhead){
+  if(drawPending) return;
+  drawPending=true;
+  requestAnimationFrame(()=>{ drawPending=false; drawChart({frames, playhead}); });
+}
+function liveShift(frames){
+  if(!isRelative() || frames.length<8) return 0;
+  const d=[]; for(const f of frames){ const n=noteAt(f.t); if(n) d.push(wrapOctave(f.midi-n.midi)); }
+  return median(d);
+}
+function drawMark(g, x, y, shape){
+  g.beginPath();
+  if(shape==='up'){ g.moveTo(x,y-3.6); g.lineTo(x+3.2,y+2.4); g.lineTo(x-3.2,y+2.4); }
+  else if(shape==='down'){ g.moveTo(x,y+3.6); g.lineTo(x+3.2,y-2.4); g.lineTo(x-3.2,y-2.4); }
+  else g.arc(x,y,2.6,0,Math.PI*2);
+  g.fill();
+}
+function currentChart(){ return state.result ? {frames:state.take.frames, result:state.result} : {}; }
+
+function drawChart({frames=[], result=null, playhead}=currentChart()){
+  if(!state.notes.length) return;
+  palette ||= readPalette();
+  const cv=$('#chart'), dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
+  if(cv.width!==Math.round(W*dpr) || cv.height!==Math.round(H*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
+  const g=cv.getContext('2d');
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+
+  const tol=tolerances(), notes=state.notes, mids=notes.map(n=>n.midi);
+  const lo=Math.min(...mids)-3, hi=Math.max(...mids)+3, total=melodyLength()+.3;
+  const left=48, right=10, top=16, bottom=12, plotW=W-left-right, plotH=H-top-bottom;
+  const X=t=>left+(t+.1)/(total+.1)*plotW, Y=m=>top+plotH-(m-lo)/(hi-lo)*plotH;
+
+  g.font='600 11px "JetBrains Mono", ui-monospace, monospace'; g.textBaseline='middle';
+  for(let m=Math.ceil(lo); m<=hi; m++){
+    g.fillStyle=palette.grid; g.fillRect(left, Math.round(Y(m)), plotW, 1);
+    g.fillStyle=palette.muted; g.fillText(label(m), 4, Y(m));
+  }
+  for(let b=0; b*state.secPerBeat<=melodyLength()+1e-6; b++){ g.fillStyle=palette.grid; g.fillRect(Math.round(X(b*state.secPerBeat)), top, 1, plotH); }
+
+  const band=tol.pitch/100*plotH/(hi-lo);
+  notes.forEach((n,i)=>{
+    const x0=X(noteStart(n)), x1=X(noteEnd(n))-2, y=Y(n.midi);
+    g.fillStyle=palette.band; g.fillRect(x0, y-band, x1-x0, 2*band);
+    g.fillStyle=palette.target; g.globalAlpha=.85; g.fillRect(x0, y-1.5, x1-x0, 3); g.globalAlpha=1;
+    const name=label(n.midi);
+    if(x1-x0 >= g.measureText(name).width+3){ g.fillStyle=palette.ink; g.fillText(name, x0+2, y-band-8); }
+    if(result?.notes[i].status==='missed'){ g.fillStyle=palette.muted; g.fillText('not heard', x0+2, y+band+9); }
+  });
+
+  const shift=result ? result.shift : liveShift(frames);
+  for(const f of frames){
+    const n=noteAt(f.t);
+    let y, shape='dot';
+    if(n){
+      const c=pitchError(f.midi, n.midi, shift)*100;
+      y=Y(n.midi+c/100);
+      if(Math.abs(c)<=tol.pitch) g.fillStyle=palette.ok;
+      else{ g.fillStyle=c<0?palette.flat:palette.sharp; shape=c<0?'down':'up'; }
+    } else { y=Y(f.midi-shift); g.fillStyle=palette.muted; }
+    if(y<top-4 || y>H-bottom+4) continue;
+    drawMark(g, X(f.t), y, shape);
+  }
+  if(playhead!==undefined && playhead>-.1){
+    g.fillStyle=palette.ink; g.globalAlpha=.45; g.fillRect(X(playhead), top, 2, plotH); g.globalAlpha=1;
+  }
+}
+
+/* ───────────── Streak, score ring, confetti ───────────── */
+let isFirstTakeToday=false;
+const dayStamp = (d=new Date()) => `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+function currentStreak(days){
+  const set=new Set(days); let n=0; const d=new Date();
+  if(!set.has(dayStamp(d))) d.setDate(d.getDate()-1);      // streak survives until the end of today
+  while(set.has(dayStamp(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+function recordPracticeDay(){
+  const days=store.get(DAYS_KEY, []), today=dayStamp();
+  isFirstTakeToday=!days.includes(today);
+  if(isFirstTakeToday){ days.push(today); store.set(DAYS_KEY, days.slice(-400)); }
+  renderStreak();
+  return currentStreak(days);
+}
+function renderStreak(){
+  const n = api.user ? (api.summary?.streak_days ?? 0) : currentStreak(store.get(DAYS_KEY, [])), el=$('#streak');
+  el.hidden=n<1;
+  el.textContent = `🔥 ${n}-day streak`;
+  el.title='Days in a row with at least one real (non-demo) take';
+}
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animateScore(target){
+  const ring=$('#ring'), out=$('#scoreBig');
+  ring.style.setProperty('--rc', target>=85?'var(--lime)':target>=65?'var(--cyan)':target>=45?'var(--orange)':'var(--pink)');
+  if(reduceMotion()){ out.textContent=target; ring.style.setProperty('--p', target); return; }
+  const t0=performance.now(), dur=900;
+  const step=now=>{
+    const k=Math.min(1,(now-t0)/dur), eased=1-(1-k)**3, v=Math.round(target*eased);
+    out.textContent=v; ring.style.setProperty('--p', v);
+    if(k<1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function launchConfetti(){
+  if(reduceMotion()) return;
+  const cv=$('#confetti'), g=cv.getContext('2d'), dpr=window.devicePixelRatio||1;
+  cv.width=innerWidth*dpr; cv.height=innerHeight*dpr; g.setTransform(dpr,0,0,dpr,0,0);
+  const colors=['#c6ff3d','#ff4fa3','#3ee8ff','#ffb23e','#8b6bff'];
+  const bits=Array.from({length:140},()=>({x:innerWidth/2+(Math.random()-.5)*200, y:innerHeight*.35, vx:(Math.random()-.5)*14, vy:-Math.random()*14-4,
+    s:5+Math.random()*6, r:Math.random()*6, vr:(Math.random()-.5)*.4, c:colors[Math.floor(Math.random()*colors.length)]}));
+  const t0=performance.now();
+  const frame=now=>{
+    g.clearRect(0,0,innerWidth,innerHeight);
+    const life=(now-t0)/2600;
+    for(const b of bits){
+      b.vy+=.35; b.vx*=.99; b.x+=b.vx; b.y+=b.vy; b.r+=b.vr;
+      g.save(); g.translate(b.x,b.y); g.rotate(b.r); g.globalAlpha=Math.max(0,1-life); g.fillStyle=b.c; g.fillRect(-b.s/2,-b.s/4,b.s,b.s/2); g.restore();
+    }
+    if(life<1) requestAnimationFrame(frame); else g.clearRect(0,0,innerWidth,innerHeight);
+  };
+  requestAnimationFrame(frame);
+}
+
+/* ───────────── Backend (optional) ─────────────
+   Served by the API: syncs takes, streaks and history to an account.
+   Opened as a plain file: API_BASE is null and everything stays on this device. */
+const API_BASE = window.SWARAI_API ?? (location.protocol.startsWith('http') ? '' : null);
+const TOKEN_KEY = 'swarai.token';
+const api = {
+  online:false, user:null, summary:null, token:store.get(TOKEN_KEY, null),
+  async request(path, {method='GET', body}={}){
+    if(API_BASE===null) throw new Error('offline');
+    const headers={Accept:'application/json', 'X-Timezone':Intl.DateTimeFormat().resolvedOptions().timeZone};
+    if(body!==undefined) headers['Content-Type']='application/json';
+    if(this.token) headers.Authorization=`Bearer ${this.token}`;
+    const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(), 8000);
+    try{
+      const res=await fetch(`${API_BASE}/api${path}`, {method, headers, signal:ctrl.signal, body:body===undefined?undefined:JSON.stringify(body)});
+      const data = res.status===204 ? null : await res.json().catch(()=>null);
+      if(res.status===401 && this.token && !path.startsWith('/auth/login')) signOut(true);
+      if(!res.ok) throw Object.assign(new Error(apiError(data, res.status)), {status:res.status});
+      return data;
+    } finally { clearTimeout(timer); }
+  },
+};
+function apiError(data, status){
+  const d=data?.detail;
+  if(typeof d==='string') return d;
+  if(Array.isArray(d) && d[0]?.msg) return d[0].msg.replace(/^Value error, /,'');
+  return `Request failed (${status})`;
+}
+const qs = params => new URLSearchParams(Object.entries(params).filter(([,v])=>v!==null && v!==undefined)).toString();
+
+async function initBackend(){
+  if(API_BASE===null) return;
+  try{
+    const melodies=await api.request('/melodies');
+    api.online=true;
+    if(Array.isArray(melodies) && melodies.length){
+      SONGS=melodies.map(m=>({slug:m.slug, title:m.title, bpm:m.bpm, sa:m.sa_midi, spec:m.spec}));
+      const select=$('#song'); select.innerHTML='';
+      SONGS.forEach((m,i)=>select.add(new Option(m.title, i)));
+      state.range=null; applySongTempo(); resetTake(); loadMelody();
+    }
+  }catch{ api.online=false; }
+  if(api.online){ try{ const st=await api.request('/agnes/status'); agnes.server = st?.enabled ? st : null; }catch{} }
+  if(api.online && api.token){ try{ api.user=await api.request('/auth/me'); }catch{} }
+  renderAccount(); renderAgnesPill();
+  await refreshProgress();
+}
+async function refreshProgress(){
+  if(api.user){ try{ api.summary=await api.request('/progress/summary'); }catch{} }
+  renderStreak(); renderHistory();
+}
+function renderAccount(){
+  const el=$('#account');
+  el.hidden=!api.online; el.replaceChildren();
+  if(!api.online) return;
+  if(api.user){
+    const hi=document.createElement('span'); hi.append('Hi, '); const b=document.createElement('b'); b.textContent=api.user.display_name; hi.append(b);
+    const out=document.createElement('button'); out.className='link'; out.textContent='Sign out'; out.onclick=()=>signOut(false);
+    el.append(hi, out);
+  } else {
+    const btn=document.createElement('button'); btn.className='pill'; btn.textContent='Sign in'; btn.onclick=()=>openAuth('login');
+    el.append(btn);
+  }
+  $('#clearHistory').hidden=!!api.user;    // account history is kept; clearing applies to this device only
+}
+function signOut(expired){
+  api.token=null; api.user=null; api.summary=null; store.set(TOKEN_KEY, null);
+  renderAccount(); renderStreak(); renderHistory(); renderAgnesPill();
+  if(expired) setStatus('Your session expired. Sign in again to keep saving takes.');
+}
+
+let authMode='login';
+function openAuth(mode){
+  authMode=mode;
+  const signup=mode==='signup';
+  $('#authTitle').textContent=signup?'Create your account':'Sign in';
+  $('#authSubmit').textContent=signup?'Create account':'Sign in';
+  $('#nameField').hidden=!signup;
+  $('#authPassword').autocomplete=signup?'new-password':'current-password';
+  $('#authSwitchText').textContent=signup?'Already have one?':'New here?';
+  $('#authSwitch').textContent=signup?'Sign in instead':'Create an account';
+  $('#authError').hidden=true;
+  if(!$('#authDialog').open) $('#authDialog').showModal();
+  (signup?$('#authName'):$('#authEmail')).focus();
+}
+async function submitAuth(e){
+  e.preventDefault();
+  const email=$('#authEmail').value.trim(), password=$('#authPassword').value, name=$('#authName').value.trim();
+  const error=msg=>{ $('#authError').textContent=msg; $('#authError').hidden=false; };
+  if(!email || !password) return error('Enter your email and password.');
+  if(authMode==='signup' && !name) return error('Pick a display name.');
+  if(authMode==='signup' && password.length<8) return error('Use at least 8 characters for the password.');
+  $('#authSubmit').disabled=true;
+  try{
+    const body = authMode==='signup' ? {email, password, display_name:name} : {email, password};
+    const data = await api.request(authMode==='signup'?'/auth/register':'/auth/login', {method:'POST', body});
+    api.token=data.access_token; api.user=data.user; store.set(TOKEN_KEY, api.token);
+    $('#authDialog').close(); $('#authPassword').value='';
+    renderAccount(); renderAgnesPill(); await refreshProgress();
+    setStatus(`Signed in as ${data.user.display_name}. Your takes will now be saved to your account${agnesServerMode()?' and coached by Agnes AI':''}.`);
+    if(agnesServerMode() && state.result) requestAgnesCoaching(state.result);
+  }catch(err){ error(err.message==='offline'?"Can't reach the server.":err.message); }
+  finally{ $('#authSubmit').disabled=false; }
+}
+
+function takePayload(res){
+  const clampN=(x,lo,hi)=>x===null||x===undefined||Number.isNaN(x)?null:clamp(x,lo,hi);
+  return {
+    melody_slug:currentSong().slug, mode:state.mode, instrument:state.mode==='instrument'?$('#inst').value:null,
+    level:$('#level').value, pitch_mode:$('#pitchMode').value, bpm:+$('#bpm').value,
+    range_start:state.range?.from ?? null, range_end:state.range?.to ?? null,
+    score:clamp(res.overall,0,100), pitch_error_cents:clamp(res.pitchAvg,0,1200), in_tune_ratio:clamp(res.inTune,0,1),
+    timing_error_ms:clampN(res.timingAvg,0,5000),
+    notes:res.notes.map(r=>({index:r.idx, target_midi:Math.round(r.midi), status:r.status,
+      cents:r.played?clampN(r.err,-1200,1200):null, ms:r.played?clampN(r.dev,-3000,3000):null})),
+  };
+}
+async function saveTake(res){
+  try{
+    const out=await api.request('/takes', {method:'POST', body:takePayload(res)});
+    const badge = out.personal_best ? 'New PB' : (out.first_take_today && out.streak_days>1 ? `Day ${out.streak_days} streak` : null);
+    if(state.result===res){
+      $('#badge').hidden=!badge; $('#badge').textContent=badge||'';
+      setStatus('Scored and saved to your account.');
+      addWeakNoteInsight(res);
+    }
+    await refreshProgress();
+  }catch(err){
+    recordHistory(res.overall); renderHistory();
+    setStatus(`Scored, but not saved to your account (${err.message}). Kept on this device instead.`);
+  }
+}
+async function addWeakNoteInsight(res){
+  try{
+    const data=await api.request(`/progress/weak-notes?${qs({melody:currentSong().slug, takes:20, limit:1})}`);
+    const top=data.notes[0];
+    if(!top || data.takes_analysed<3 || top.attempts<5 || top.problem_rate<.3 || state.result!==res) return;
+    const midi=state.saMidi+top.degree;
+    const name=$('#names').value==='sargam' ? sargamName(midi) : NOTE_NAMES[((midi%12)+12)%12];
+    const how = top.flat>top.sharp && top.flat>=top.misses ? ', usually flat'
+      : top.sharp>top.flat && top.sharp>=top.misses ? ', usually sharp' : top.misses ? ', usually not heard or held over' : '';
+    const li=document.createElement('li');
+    li.textContent=`Pattern across your last ${data.takes_analysed} takes: ${name} goes wrong ${Math.round(top.problem_rate*100)}% of the time${how}. Give it extra attention.`;
+    $('#tips').prepend(li);
+  }catch{}
+}
+
+/* ───────────── Agnes AI coach ─────────────
+   Pitch detection and scoring run here in the browser (Agnes models take text/images, not live audio).
+   Agnes AI reads the measured results and does the coaching: the written feedback, the practice plan
+   and the follow-up chat. It is called through its OpenAI-compatible chat completions endpoint. */
+const AGNES_STORE='swarai.agnes', AGNES_DEFAULT_BASE='https://apihub.agnes-ai.com/v1', AGNES_DEFAULT_MODEL='agnes-2.5-flash';
+// Two ways to reach Agnes:
+//  - server mode: the SwarAI API holds the Agnes key and relays requests (used automatically when available)
+//  - direct mode: this page calls Agnes with a key saved in this browser (for running the file on its own)
+const agnes={cfg:{base:AGNES_DEFAULT_BASE, key:'', model:AGNES_DEFAULT_MODEL, ...store.get(AGNES_STORE, {})}, lastError:null, server:null};
+const agnesServerMode = () => !!agnes.server;
+const agnesReady = () => agnesServerMode() ? !!api.user : !!(agnes.cfg.key || agnes.cfg.base.replace(/\/+$/,'')!==AGNES_DEFAULT_BASE);
+let lastServerHistory=[];
+let agnesTicket=0;
+
+const AGNES_INTRO = `You are Agnes, the AI music coach inside SwarAI, an app for practising sargam, simple raags and easy Western melodies by voice or instrument.
+The browser measured the take; you cannot hear audio. Base every statement on the numbers provided and never invent notes, scores or problems.
+Units: cents (¢) are hundredths of a semitone, negative = flat, positive = sharp. ms is how early (−) or late (+) a note started against the beat.
+Statuses: ok, flat, sharp, late, early, held (a repeated note that was not re-struck), missed (not heard), skipped (after the singer stopped).
+Coach like a warm, direct teacher: specific and practical, encouraging without flattery. Name notes exactly as the data does, e.g. "Ga (note 5)".
+Use riyaz and sargam vocabulary when the note names are sargam. If the take came from the built-in demo singer, say so briefly.`;
+const AGNES_REPORT_PROMPT = AGNES_INTRO + `
+Reply with ONLY a JSON object, no markdown fences, in this shape:
+{"headline": "one-sentence verdict, at most 18 words",
+ "tips": ["2 to 4 items, most important first, each at most 35 words"],
+ "plan": ["exactly 3 practice steps for the next 10 minutes, each starting with the minutes in brackets like (4 min), totalling 10 minutes"]}`;
+const AGNES_CHAT_PROMPT = AGNES_INTRO + `
+Your first coaching report for this take is in the conversation as JSON. Now answer the performer's follow-up questions in plain text:
+at most 120 words, no markdown headings or tables, short paragraphs or a few dashes are fine.
+If a question has nothing to do with music practice, answer in one line and steer back to the practice.`;
+
+function takeSummaryForAgnes(res){
+  const take=state.take, song=currentSong(), lvl=$('#level').selectedOptions[0].text;
+  const who = state.mode==='voice' ? `Voice (${$('#voice').selectedOptions[0].text} range)` : `Instrument: ${$('#inst').selectedOptions[0].text}`;
+  const pct=x=>`${Math.round(x*100)}%`;
+  const h=api.user ? lastServerHistory : (state.history[historyKey()]||[]);
+  const lines=[
+    `Melody: ${song.title}${state.range?` (practising notes ${state.range.from+1}–${state.range.to+1} only)`:''}`,
+    `Performer: ${who}. Level: ${lvl}. Pitch checked: ${isRelative()?'relative (any key)':'absolute (exact pitch)'}. Tempo: ${$('#bpm').value} BPM. Note names: ${$('#names').value}.`,
+    `Tolerance: ±${res.tol.pitch}¢ pitch, ±${res.tol.timing} ms timing. Audio delay: ${take.latencySource}.`,
+    `Setup: reference ${$('#refMode').selectedOptions[0].text.toLowerCase()}; tanpura ${$('#drone').checked?'on':'off'}; beat click ${$('#metro').checked?'on':'off'}.`,
+    take.demo ? 'NOTE: this take came from the built-in demo singer, not a real person.' : null,
+    `Overall score: ${Math.round(res.overall)}/100 (pitch credit ${pct(res.pitchScore)}, timing credit ${pct(res.timeScore)}).`,
+    `Notes heard: ${res.heard}/${res.counted}${res.stoppedEarly?' (stopped early)':''}. In tune: ${pct(res.inTune)}. Average pitch error: ${Math.round(res.pitchAvg)}¢. Overall pitch lean: ${signed(res.bias)}¢.`,
+    `Average timing error: ${res.timingAvg===null?'n/a':`±${Math.round(res.timingAvg)} ms`}. Typical start: ${signed(res.drift)} ms against the beat.`,
+    isRelative() && Math.abs(res.shift)>=.5 ? `Sang/played ${Math.abs(res.shift).toFixed(1)} semitones ${res.shift>0?'higher':'lower'} than the reference key (allowed in relative mode).` : null,
+    res.phrase ? `Weakest 4-note phrase: notes ${res.phrase.from+1}–${res.phrase.to+1}.` : null,
+    h.length ? `Earlier scores on this melody: ${h.join(' → ')}.` : 'No earlier scores on this melody.',
+    'Per note (number · name · status · cents · ms):',
+    ...res.notes.map(r=>`${r.idx+1} · ${label(r.midi)} · ${r.status} · ${r.played?signed(r.err)+'¢':'—'} · ${r.played&&r.dev!==null?signed(r.dev)+' ms':'—'}`),
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
+function agnesErrorMessage(status, data){
+  const detail=data?.error?.message || data?.message || (typeof data?.detail==='string' ? data.detail : '');
+  if(agnesServerMode()){   // errors come from the SwarAI server's Agnes gateway
+    if(status===401) return 'Your session expired. Sign in again to keep getting coached by Agnes AI.';
+    if(status===503) return 'Agnes AI is not set up on this server yet.';
+    if(detail) return detail;
+  }
+  if(status===401 || status===403) return "Agnes AI didn't accept the API key. Check it in Agnes settings.";
+  if(status===429) return 'Agnes AI rate limit reached (the free tier allows about 20 requests a minute). Wait a moment and try again.';
+  if(status===404) return 'Agnes AI could not find that model or URL. Check the model and base URL in Agnes settings.';
+  return `Agnes AI error ${status}${detail?`: ${String(detail).slice(0,160)}`:''}`;
+}
+function messageText(content){
+  if(typeof content==='string') return content;
+  if(Array.isArray(content)) return content.map(p=>typeof p==='string'?p:p?.text||'').join('');
+  return '';
+}
+async function readSSE(body, onDelta){
+  const reader=body.getReader(), decoder=new TextDecoder(); let buf='', full='';
+  for(;;){
+    const {value, done}=await reader.read();
+    if(done) break;
+    buf+=decoder.decode(value, {stream:true});
+    let nl;
+    while((nl=buf.indexOf('\n'))>=0){
+      const line=buf.slice(0,nl).trim(); buf=buf.slice(nl+1);
+      if(!line.startsWith('data:')) continue;
+      const payload=line.slice(5).trim();
+      if(payload==='[DONE]') return full;
+      try{ const delta=messageText(JSON.parse(payload).choices?.[0]?.delta?.content); if(delta){ full+=delta; onDelta?.(delta); } }catch{}
+    }
+  }
+  return full;
+}
+async function agnesChat(messages, {stream=false, onDelta, maxTokens=900, temperature=.4, timeoutMs=45000}={}){
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(), timeoutMs);
+  const server=agnesServerMode(), headers={'Content-Type':'application/json'};
+  const token = server ? api.token : agnes.cfg.key;
+  if(token) headers.Authorization=`Bearer ${token}`;
+  const base = server ? `${API_BASE}/api/agnes/v1` : agnes.cfg.base.replace(/\/+$/,'');
+  const model = server ? agnes.server.model : agnes.cfg.model;
+  try{
+    let res;
+    try{
+      res=await fetch(`${base}/chat/completions`, {method:'POST', headers, signal:ctrl.signal,
+        body:JSON.stringify({model, messages, temperature, max_tokens:maxTokens, stream})});
+    }catch(err){
+      throw new Error(err.name==='AbortError' ? 'Agnes AI took too long to answer. Try again.'
+        : "Couldn't reach Agnes AI. Check your internet connection. If it keeps failing, your browser may be blocking direct calls; use a server proxy (Agnes settings → Advanced).");
+    }
+    if(!res.ok){
+      const message=agnesErrorMessage(res.status, await res.json().catch(()=>null));
+      if(server && res.status===401) signOut(true);
+      throw new Error(message);
+    }
+    if(stream && res.body && (res.headers.get('content-type')||'').includes('text/event-stream')) return await readSSE(res.body, onDelta);
+    const data=await res.json();
+    const text=messageText(data?.choices?.[0]?.message?.content);
+    if(text && onDelta) onDelta(text);
+    return text;
+  } catch(err){
+    if(err.name==='AbortError') throw new Error('Agnes AI took too long to answer. Try again.');
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+function parseAgnesReport(text){
+  const cleaned=(text||'').replace(/```(?:json)?/gi,'').trim();
+  const a=cleaned.indexOf('{'), b=cleaned.lastIndexOf('}');
+  if(a<0 || b<=a) return null;
+  try{
+    const o=JSON.parse(cleaned.slice(a,b+1));
+    const strings=x=>Array.isArray(x) ? x.filter(v=>typeof v==='string' && v.trim()).map(v=>v.trim().slice(0,400)) : [];
+    const report={headline: typeof o.headline==='string' ? o.headline.trim().slice(0,200) : '', tips:strings(o.tips).slice(0,5), plan:strings(o.plan).slice(0,4)};
+    return report.tips.length && report.plan.length ? report : null;
+  }catch{ return null; }
+}
+
+function fillList(el, items){ el.replaceChildren(...items.map(t=>{ const li=document.createElement('li'); li.textContent=t; return li; })); }
+function setBy(el, text, plain){ el.textContent=text; el.classList.toggle('plain', !!plain); el.hidden=!text; }
+function showAgnesLoading(){
+  const skel=n=>Array.from({length:n},(_,i)=>{ const li=document.createElement('li'); li.className='skel'; const s=document.createElement('span'); s.style.width=`${92-i*14}%`; li.append(s); return li; });
+  const p=document.createElement('p'); p.className='thinking'; p.textContent='Agnes is going through your take…';
+  $('#agnesHeadline').hidden=true; $('#agnesCta').hidden=true;
+  $('#tips').replaceChildren(p, ...skel(3)); $('#plan').replaceChildren(...skel(3));
+  setBy($('#tipsBy'), 'Agnes AI'); setBy($('#planBy'), 'Agnes AI');
+}
+function showAgnesReport(report){
+  $('#agnesHeadline').textContent=report.headline; $('#agnesHeadline').hidden=!report.headline;
+  fillList($('#tips'), report.tips); fillList($('#plan'), report.plan);
+  setBy($('#tipsBy'), 'Agnes AI'); setBy($('#planBy'), 'Agnes AI');
+  $('#agnesCta').hidden=true;
+}
+// Without Agnes the results still show what was measured, clearly labelled, with a way to connect or retry.
+function showMeasuredCoaching(res, error){
+  $('#agnesHeadline').hidden=true;
+  $('#tips').innerHTML=buildTips(res, state.take).map(t=>`<li>${t}</li>`).join('');
+  $('#plan').innerHTML=buildPlan(res, res.phrase).map(t=>`<li>${t}</li>`).join('');
+  setBy($('#tipsBy'), 'from measurements', true); setBy($('#planBy'), 'from measurements', true);
+  const cta=$('#agnesCta'); cta.replaceChildren(); cta.hidden=false;
+  const btn=document.createElement('button'); btn.className='link'; btn.type='button';
+  if(error){
+    cta.append(`Agnes AI couldn't coach this take: ${error} `);
+    btn.textContent='Try again'; btn.onclick=()=>requestAgnesCoaching(res);
+  } else if(agnesServerMode()){
+    cta.append('Want a real coach on this? ');
+    btn.textContent='Sign in to get coached by Agnes AI'; btn.onclick=()=>openAuth('login');
+  } else {
+    cta.append('Want a real coach on this? ');
+    btn.textContent='Connect Agnes AI'; btn.onclick=openAgnesSettings;
+  }
+  cta.append(btn);
+}
+
+async function requestAgnesCoaching(res){
+  const ticket=++agnesTicket;
+  const stale=()=>ticket!==agnesTicket || state.result!==res;
+  showAgnesLoading();
+  const messages=[{role:'system', content:AGNES_REPORT_PROMPT}, {role:'user', content:takeSummaryForAgnes(res)}];
+  try{
+    let text=await agnesChat(messages);
+    let report=parseAgnesReport(text);
+    if(!report && !stale()){   // one polite retry if the reply wasn't the JSON we asked for
+      text=await agnesChat([...messages, {role:'assistant', content:text}, {role:'user', content:'Reply again with only the JSON object described, nothing else.'}]);
+      report=parseAgnesReport(text);
+    }
+    if(stale()) return;
+    if(!report) throw new Error("its reply couldn't be read.");
+    agnes.lastError=null; renderAgnesPill();
+    showAgnesReport(report);
+    openAgnesChat(res, messages[1].content, text, report);
+  }catch(err){
+    if(stale()) return;
+    agnes.lastError=err.message; renderAgnesPill();
+    showMeasuredCoaching(res, err.message);
+  }
+}
+
+/* Ask Agnes: follow-up chat about the current take */
+let chat=null;
+function resetAgnesChat(){ chat=null; $('#askAgnes').hidden=true; $('#chatLog').replaceChildren(); $('#chatSuggest').replaceChildren(); }
+function openAgnesChat(res, summary, reportText, report){
+  chat={res, busy:false, messages:[{role:'system', content:AGNES_CHAT_PROMPT}, {role:'user', content:summary}, {role:'assistant', content:reportText}]};
+  $('#askAgnes').hidden=false;
+  const worst=res.notes.filter(r=>r.status==='flat'||r.status==='sharp').sort((a,b)=>Math.abs(b.err)-Math.abs(a.err))[0];
+  const ideas=[
+    worst ? `Why does ${label(worst.midi)} keep going ${worst.status}?` : 'What should I focus on next?',
+    res.timingAvg!==null && res.timingAvg>res.tol.timing*.7 ? 'How do I fix my timing?' : 'Give me a 2-minute warm-up for this melody',
+    'Explain my score in simple words',
+  ];
+  $('#chatSuggest').replaceChildren(...ideas.map(q=>{ const b=document.createElement('button'); b.type='button'; b.textContent=q; b.onclick=()=>askAgnes(q); return b; }));
+}
+function addBubble(kind, text){
+  const div=document.createElement('div'); div.className=`msg ${kind}`; div.textContent=text;
+  $('#chatLog').append(div); $('#chatLog').scrollTop=$('#chatLog').scrollHeight;
+  return div;
+}
+async function askAgnes(question){
+  question=question.trim();
+  if(!chat || chat.busy || !question) return;
+  const current=chat;
+  current.busy=true; $('#chatSend').disabled=true; $('#chatInput').value='';
+  addBubble('me', question);
+  const bubble=addBubble('agnes typing', '');
+  current.messages.push({role:'user', content:question});
+  // keep the take context plus the last few turns
+  const history=[...current.messages.slice(0,3), ...current.messages.slice(3).slice(-10)];
+  let answer='';
+  try{
+    answer=await agnesChat(history, {stream:true, maxTokens:400, temperature:.6, onDelta:d=>{
+      if(chat!==current) return;
+      if(!answer) bubble.classList.remove('typing');
+      answer+=d; bubble.textContent=answer; $('#chatLog').scrollTop=$('#chatLog').scrollHeight;
+    }});
+    if(chat!==current) return;
+    bubble.classList.remove('typing');
+    bubble.textContent=answer.trim() || 'Agnes AI sent an empty answer. Try asking again.';
+    current.messages.push({role:'assistant', content:answer});
+  }catch(err){
+    if(chat!==current) return;
+    bubble.remove(); current.messages.pop();
+    addBubble('err', err.message);
+  }finally{
+    if(chat===current){ current.busy=false; $('#chatSend').disabled=false; $('#chatInput').focus(); }
+  }
+}
+
+/* Agnes settings */
+function renderAgnesPill(){
+  const pill=$('#agnesPill'), ready=agnesReady();
+  if(agnesServerMode()){
+    pill.dataset.state = !ready ? 'off' : agnes.lastError ? 'error' : 'ready';
+    $('#agnesPillText').textContent = !ready ? 'Agnes AI · sign in' : agnes.lastError ? 'Agnes AI · check' : 'Agnes AI';
+    pill.title = !ready ? 'Sign in to get coached by Agnes AI' : agnes.lastError ? `Last problem: ${agnes.lastError}` : `Coaching by ${agnes.server.model}, through this server`;
+    return;
+  }
+  pill.dataset.state = !ready ? 'off' : agnes.lastError ? 'error' : 'ready';
+  $('#agnesPillText').textContent = !ready ? 'Agnes AI · connect' : agnes.lastError ? 'Agnes AI · check' : 'Agnes AI';
+  pill.title = !ready ? 'Connect Agnes AI for coaching' : agnes.lastError ? `Last problem: ${agnes.lastError}` : `Coaching by ${agnes.cfg.model}`;
+}
+function onAgnesPill(){
+  if(!agnesServerMode()) return openAgnesSettings();
+  if(!api.user) return openAuth('login');
+  setStatus(agnes.lastError ? `Agnes AI: ${agnes.lastError}` : `Agnes AI (${agnes.server.model}) is connected through this server and coaches you after every take.`);
+}
+function openAgnesSettings(){
+  $('#agnesKey').value=agnes.cfg.key; $('#agnesModel').value=agnes.cfg.model;
+  $('#agnesBase').value = agnes.cfg.base===AGNES_DEFAULT_BASE ? '' : agnes.cfg.base;
+  $('#agnesError').hidden=true; $('#agnesOk').hidden=true;
+  $('#agnesDialog').showModal();
+  (agnes.cfg.key ? $('#agnesModel') : $('#agnesKey')).focus();
+}
+function readAgnesForm(){
+  const base=$('#agnesBase').value.trim();
+  if(base && !/^https?:\/\//i.test(base)) throw new Error('The base URL must start with https://');
+  return {key:$('#agnesKey').value.trim(), model:$('#agnesModel').value, base:base||AGNES_DEFAULT_BASE};
+}
+function agnesFormMessage(ok, text){ $('#agnesOk').hidden=!ok; $('#agnesError').hidden=ok; (ok?$('#agnesOk'):$('#agnesError')).textContent=text; }
+function saveAgnes(e){
+  e?.preventDefault();
+  try{
+    const cfg=readAgnesForm();
+    if(!cfg.key && cfg.base===AGNES_DEFAULT_BASE) return agnesFormMessage(false, 'Paste your Agnes API key, or set a server proxy URL under Advanced.');
+    const changed=JSON.stringify(cfg)!==JSON.stringify(agnes.cfg);
+    agnes.cfg=cfg; agnes.lastError=null; store.set(AGNES_STORE, cfg); renderAgnesPill();
+    $('#agnesDialog').close();
+    setStatus('Agnes AI is connected. It will coach you after every take.');
+    if(changed && state.result) requestAgnesCoaching(state.result);
+  }catch(err){ agnesFormMessage(false, err.message); }
+}
+async function testAgnes(){
+  let cfg;
+  try{ cfg=readAgnesForm(); }catch(err){ return agnesFormMessage(false, err.message); }
+  if(!cfg.key && cfg.base===AGNES_DEFAULT_BASE) return agnesFormMessage(false, 'Paste your Agnes API key first.');
+  const saved=agnes.cfg; agnes.cfg=cfg;
+  $('#agnesTest').disabled=true; agnesFormMessage(true, 'Talking to Agnes AI…');
+  try{
+    const reply=await agnesChat([{role:'user', content:'Reply with exactly: ready'}], {maxTokens:16, temperature:0, timeoutMs:20000});
+    agnesFormMessage(true, `Connected to ${cfg.model}. Agnes says: “${reply.trim().slice(0,60) || 'ready'}”. Press Save to use it.`);
+  }catch(err){ agnesFormMessage(false, err.message); }
+  finally{ agnes.cfg=saved; $('#agnesTest').disabled=false; }
+}
+
+/* ───────────── UI wiring ───────────── */
+function setStatus(msg){ $('#status').textContent=msg; }
+function setRunning(on, calibrating=false){
+  $('#setup').disabled=on;
+  $('#tabVoice').disabled=$('#tabInst').disabled=on;
+  $('#calibrate').disabled=on; $('#resetLatency').disabled=on;
+  $('#start').hidden=on; $('#start').disabled=false;
+  $('#stop').hidden=!on || calibrating;
+  if(on) $('#results').hidden=true;
+  if(on && !calibrating) $('#stop').focus();
+}
+function resetTake(){ agnesTicket++; resetAgnesChat(); state.take=null; state.result=null; $('#results').hidden=true; $('#chart').setAttribute('aria-label','Pitch chart of the melody'); }
+function rescore(){ if(state.take) scoreTake(false); else drawChart(); }
+function applySongTempo(){ const s=currentSong(); $('#bpm').value=s.bpm; $('#bpmOut').textContent=s.bpm; }
+function updateHeadphoneNotice(){
+  const what=[];
+  if($('#refMode').value==='along') what.push('reference');
+  if($('#drone').checked) what.push('tanpura');
+  if($('#metro').checked) what.push('clicks');
+  $('#hpNotice').hidden=$('#demo').checked || !what.length;
+  $('#hpWhat').textContent=joinList(what);
+}
+function setMode(mode){
+  if(state.mode===mode) return;
+  state.mode=mode;
+  $('#tabVoice').setAttribute('aria-selected', mode==='voice');
+  $('#tabInst').setAttribute('aria-selected', mode==='instrument');
+  $('#voiceField').hidden=mode!=='voice';
+  $('#instField').hidden=mode==='voice';
+  $('#pitchMode').value = mode==='voice' ? 'relative' : 'absolute';
+  state.range=null; resetTake(); loadMelody(); renderHistory();
+}
+
+SONGS.forEach((s,i)=>$('#song').add(new Option(s.title, i)));
+$('#authForm').onsubmit=submitAuth;
+$('#authCancel').onclick=()=>$('#authDialog').close();
+$('#authSwitch').onclick=()=>openAuth(authMode==='login'?'signup':'login');
+$('#tabVoice').onclick=()=>setMode('voice');
+$('#tabInst').onclick=()=>setMode('instrument');
+$('#song').onchange=()=>{ state.range=null; applySongTempo(); resetTake(); loadMelody(); renderHistory(); };
+for(const id of ['#voice','#inst']) $(id).onchange=()=>{ resetTake(); loadMelody(); renderHistory(); };
+$('#bpm').oninput=()=>{ $('#bpmOut').textContent=$('#bpm').value; resetTake(); loadMelody(); };
+for(const id of ['#pitchMode','#level','#names']) $(id).onchange=rescore;
+for(const id of ['#refMode','#drone','#metro','#demo']) $(id).onchange=updateHeadphoneNotice;
+$('#start').onclick=startTake;
+$('#again').onclick=()=>{ $('#start').focus(); startTake(); };
+$('#stop').onclick=()=>finishTake(true);
+$('#fullMelody').onclick=()=>{ state.range=null; applySongTempo(); resetTake(); loadMelody(); renderHistory(); setStatus('Full melody loaded.'); };
+$('#calibrate').onclick=calibrate;
+$('#resetLatency').onclick=()=>{ state.latency=null; store.set(LATENCY_KEY, null); updateLatencyText(); setStatus('Back to the estimated audio delay.'); };
+$('#clearHistory').onclick=()=>{ delete state.history[historyKey()]; store.set(HISTORY_KEY, state.history); renderHistory(); };
+$('#agnesPill').onclick=onAgnesPill;
+$('#agnesForm').onsubmit=saveAgnes;
+$('#agnesTest').onclick=testAgnes;
+$('#agnesClose').onclick=()=>$('#agnesDialog').close();
+$('#agnesForget').onclick=()=>{ agnes.cfg={base:AGNES_DEFAULT_BASE, key:'', model:AGNES_DEFAULT_MODEL}; store.set(AGNES_STORE, agnes.cfg); $('#agnesKey').value=''; $('#agnesBase').value=''; renderAgnesPill(); agnesFormMessage(true, 'Key removed from this browser.'); };
+$('#chatForm').onsubmit=e=>{ e.preventDefault(); askAgnes($('#chatInput').value); };
+addEventListener('resize', ()=>drawChart());
+document.fonts?.ready.then(()=>drawChart());
+
+applySongTempo();
+loadMelody();
+updateHeadphoneNotice();
+updateLatencyText();
+renderHistory();
+renderStreak();
+initBackend();
+renderAgnesPill();
+</script>
+</body>
+</html>
