@@ -111,6 +111,25 @@ All settings are environment variables prefixed with `SWARAI_` (see `.env.exampl
 | `SWARAI_AGNES_MODEL` | `agnes-2.5-flash` | Must be in `SWARAI_AGNES_ALLOWED_MODELS` |
 | `SWARAI_AGNES_REQUESTS_PER_MINUTE` | `15` | Per signed-in user (Agnes free tier allows ~20/min per key) |
 | `SWARAI_AGNES_BASE_URL` | `https://apihub.agnes-ai.com/v1` | |
+| `SWARAI_AUTO_MIGRATE` | `false` | Apply Alembic migrations and seed melodies when the API starts (for hosts with no release step, like Vercel) |
+| `SWARAI_DATABASE_URL_DIRECT` | unset | Direct (non-pooled) Postgres URL, used for migrations when the main URL goes through a pooler |
+
+`SWARAI_DATABASE_URL` also falls back to `DATABASE_URL` / `POSTGRES_URL`, and the direct URL to
+`DATABASE_URL_UNPOOLED`. These are the names Vercel's Neon integration injects. `postgres://` and
+`postgresql://` URLs are rewritten to the `psycopg` driver automatically.
+
+## Deploy on Vercel
+
+`vercel.json` runs the web app (`frontend/`) and the API (`backend/`) as two [Vercel Services](https://vercel.com/docs/services)
+in one project: `/api/*` goes to FastAPI, everything else to the static app.
+
+1. Import the repo into Vercel and add a Postgres database from the Marketplace (Neon). It injects `DATABASE_URL` and friends.
+2. Set these environment variables: `SWARAI_ENVIRONMENT=production`, `SWARAI_AUTO_MIGRATE=true`,
+   `SWARAI_JWT_SECRET` (32+ random characters) and `SWARAI_AGNES_API_KEY`.
+3. Deploy. The first API start creates the tables and seeds the melodies.
+
+Do not set `SWARAI_FRONTEND_DIR` on Vercel: the frontend is its own service. The Agnes rate limiter is in memory, so
+it is per instance there (see the roadmap).
 
 ## Roadmap
 

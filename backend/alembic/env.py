@@ -11,7 +11,7 @@ if config.config_file_name:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-url = get_settings().database_url
+url = get_settings().migration_database_url  # the direct (non-pooled) URL when one is configured
 
 
 def run_migrations_offline() -> None:

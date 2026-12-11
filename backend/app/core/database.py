@@ -28,7 +28,12 @@ def make_engine(url: str) -> Engine:
         if ":memory:" in url or url in ("sqlite://", "sqlite+pysqlite://"):
             kwargs["poolclass"] = StaticPool  # one shared in-memory DB across threads (tests)
         return create_engine(url, **kwargs)
-    return create_engine(url, pool_pre_ping=True)
+    kwargs = {"pool_pre_ping": True}
+    if url.startswith("postgresql+psycopg"):
+        # Serverless-friendly: many short-lived instances share the database, so keep each pool small and recycle
+        # connections. Prepared statements are off because poolers in transaction mode (Neon, PgBouncer) can break them.
+        kwargs.update(pool_size=3, max_overflow=2, pool_recycle=300, connect_args={"prepare_threshold": None})
+    return create_engine(url, **kwargs)
 
 
 engine = make_engine(get_settings().database_url)

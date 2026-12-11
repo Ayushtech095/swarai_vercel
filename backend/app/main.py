@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import agnes, auth, health, melodies, progress, takes
 from app.core.config import get_settings
 from app.core.database import SessionLocal
+from app.services.bootstrap import prepare_database
 from app.services.seed import seed_melodies
 
 log = logging.getLogger("swarai")
@@ -18,7 +19,9 @@ log = logging.getLogger("swarai")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    if settings.seed_melodies:
+    if settings.auto_migrate:
+        prepare_database()  # migrates, then seeds, under a lock
+    elif settings.seed_melodies:
         with SessionLocal() as db:
             log.info("Seeded %d melodies", seed_melodies(db))
     if not settings.agnes_api_key:
