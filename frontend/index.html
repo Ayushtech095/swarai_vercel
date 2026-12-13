@@ -1299,16 +1299,53 @@ async function agnesChat(messages, {stream=false, onDelta, maxTokens=900, temper
     throw err;
   } finally { clearTimeout(timer); }
 }
+// Models don't always follow "reply with only JSON" to the letter, so reading the reply is deliberately forgiving:
+// reasoning blocks and code fences are dropped, every balanced {...} in the text is tried, trailing commas are
+// tolerated, and tips/plan may come back as strings, objects or one multi-line string.
+function agnesJsonCandidates(s){
+  const out=[];
+  for(let i=s.indexOf('{'); i>=0 && out.length<8; i=s.indexOf('{', i+1)){
+    let depth=0, inStr=false, esc=false;
+    for(let j=i; j<s.length; j++){
+      const c=s[j];
+      if(inStr){ if(esc) esc=false; else if(c==='\\') esc=true; else if(c==='"') inStr=false; continue; }
+      if(c==='"') inStr=true;
+      else if(c==='{') depth++;
+      else if(c==='}' && --depth===0){ out.push(s.slice(i,j+1)); break; }
+    }
+  }
+  return out;
+}
+function agnesListItems(x){
+  if(typeof x==='string') x=x.split(/\n+/);
+  if(!Array.isArray(x)) return [];
+  return x.map(v=>{
+    if(typeof v==='string') return v.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '');
+    if(v && typeof v==='object'){   // e.g. {"minutes": 4, "task": "Slow Sa Re Ga"} -> "(4 min) Slow Sa Re Ga"
+      const vals=Object.values(v), text=vals.filter(t=>typeof t==='string').join(' — ');
+      const mins=vals.find(t=>typeof t==='number');
+      return mins!==undefined && text ? `(${mins} min) ${text}` : text;
+    }
+    return '';
+  }).map(v=>v.trim()).filter(Boolean).map(v=>v.slice(0,400));
+}
 function parseAgnesReport(text){
-  const cleaned=(text||'').replace(/```(?:json)?/gi,'').trim();
-  const a=cleaned.indexOf('{'), b=cleaned.lastIndexOf('}');
-  if(a<0 || b<=a) return null;
-  try{
-    const o=JSON.parse(cleaned.slice(a,b+1));
-    const strings=x=>Array.isArray(x) ? x.filter(v=>typeof v==='string' && v.trim()).map(v=>v.trim().slice(0,400)) : [];
-    const report={headline: typeof o.headline==='string' ? o.headline.trim().slice(0,200) : '', tips:strings(o.tips).slice(0,5), plan:strings(o.plan).slice(0,4)};
-    return report.tips.length && report.plan.length ? report : null;
-  }catch{ return null; }
+  const cleaned=(text||'').replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi,'').replace(/```(?:json)?/gi,'').trim();
+  const pick=(o,keys)=>{ for(const k of keys) if(o[k]!==undefined) return o[k]; };
+  for(const candidate of agnesJsonCandidates(cleaned)){
+    let o;
+    try{ o=JSON.parse(candidate); }
+    catch{ try{ o=JSON.parse(candidate.replace(/,\s*([}\]])/g,'$1')); }catch{ continue; } }
+    if(!o || typeof o!=='object') continue;
+    const headline=pick(o,['headline','summary','verdict']);
+    const report={
+      headline: typeof headline==='string' ? headline.trim().slice(0,200) : '',
+      tips: agnesListItems(pick(o,['tips','tip','advice','feedback'])).slice(0,5),
+      plan: agnesListItems(pick(o,['plan','practice_plan','practicePlan','practice','steps'])).slice(0,4),
+    };
+    if(report.tips.length && report.plan.length) return report;
+  }
+  return null;
 }
 
 function fillList(el, items){ el.replaceChildren(...items.map(t=>{ const li=document.createElement('li'); li.textContent=t; return li; })); }
@@ -1353,14 +1390,20 @@ async function requestAgnesCoaching(res){
   showAgnesLoading();
   const messages=[{role:'system', content:AGNES_REPORT_PROMPT}, {role:'user', content:takeSummaryForAgnes(res)}];
   try{
-    let text=await agnesChat(messages);
+    let text=await agnesChat(messages, {maxTokens:1200});
     let report=parseAgnesReport(text);
     if(!report && !stale()){   // one polite retry if the reply wasn't the JSON we asked for
-      text=await agnesChat([...messages, {role:'assistant', content:text}, {role:'user', content:'Reply again with only the JSON object described, nothing else.'}]);
+      console.warn('Agnes reply could not be read, retrying. Reply was:', text);
+      // an empty assistant turn is rejected by some APIs, so only echo the reply back when there is one
+      const again=[...messages, ...(text.trim()?[{role:'assistant', content:text}]:[]), {role:'user', content:'Reply again with only the JSON object described, nothing else.'}];
+      text=await agnesChat(again, {maxTokens:1200});
       report=parseAgnesReport(text);
     }
     if(stale()) return;
-    if(!report) throw new Error("its reply couldn't be read.");
+    if(!report){
+      console.warn('Agnes reply could not be read. Reply was:', text);
+      throw new Error(text.trim() ? "its reply couldn't be read." : 'it sent back an empty reply.');
+    }
     agnes.lastError=null; renderAgnesPill();
     showAgnesReport(report);
     openAgnesChat(res, messages[1].content, text, report);
