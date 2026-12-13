@@ -17,11 +17,19 @@ class FakeAgnes:
     def __init__(self):
         self.requests: list[httpx.Request] = []
         self.status = 200
+        # Optional per-call script: an int is an HTTP error status, a str is the reply text, an exception is raised.
+        self.script: list[int | str | Exception] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if self.status != 200:
-            return httpx.Response(self.status, json={"error": {"message": "nope"}})
+        step = self.script.pop(0) if self.script else None
+        if isinstance(step, Exception):
+            raise step
+        if isinstance(step, str):
+            return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": step}}]})
+        status_code = step if isinstance(step, int) else self.status
+        if status_code != 200:
+            return httpx.Response(status_code, json={"error": {"message": "nope"}})
         body = json.loads(request.content)
         if body["stream"]:
             chunks = "".join(
@@ -39,6 +47,7 @@ def fake_agnes(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "agnes_api_key", "server-secret-key")
     monkeypatch.setattr(settings, "agnes_requests_per_minute", 3)
+    monkeypatch.setattr(settings, "agnes_retry_backoff_seconds", 0.0)  # keep the retry tests instant
     fake_client = httpx.AsyncClient(transport=httpx.MockTransport(fake))
     app.dependency_overrides[get_agnes_client] = lambda: fake_client
     limiter.reset()
@@ -104,6 +113,48 @@ def test_maps_agnes_errors(client, auth, fake_agnes, upstream, expected):
     r = post(client, auth)
     assert r.status_code == expected
     assert "server-secret-key" not in r.text
+
+
+@pytest.mark.parametrize(
+    "hiccup", [503, 500, 502, 504, 429, "", "   ", httpx.ReadTimeout("slow"), httpx.ConnectError("x")]
+)
+def test_a_temporary_agnes_problem_is_retried_and_hidden_from_the_browser(client, auth, fake_agnes, hiccup):
+    fake_agnes.script = [hiccup]
+    r = post(client, auth)
+    assert r.status_code == 200
+    assert r.json()["choices"][0]["message"]["content"] == '{"tips": ["x"]}'
+    assert len(fake_agnes.requests) == 2
+
+
+def test_gives_up_after_the_attempt_limit(client, auth, fake_agnes):
+    fake_agnes.status = 503
+    r = post(client, auth)
+    assert r.status_code == 502
+    assert len(fake_agnes.requests) == get_settings().agnes_max_attempts
+
+
+def test_a_rejected_key_is_not_retried(client, auth, fake_agnes):
+    fake_agnes.status = 401
+    assert post(client, auth).status_code == 502
+    assert len(fake_agnes.requests) == 1
+
+
+def test_retries_do_not_use_up_the_users_rate_limit(client, auth, fake_agnes):
+    fake_agnes.script = [503, 503]  # one question, three upstream calls
+    assert post(client, auth).status_code == 200
+    assert len(fake_agnes.requests) == 3
+    assert [post(client, auth).status_code for _ in range(2)] == [200, 200]  # limit is 3 questions a minute
+    assert post(client, auth).status_code == 429
+
+
+def test_streaming_requests_retry_before_the_stream_starts(client, auth, fake_agnes):
+    fake_agnes.script = [503]
+    with client.stream(
+        "POST", "/api/agnes/v1/chat/completions", headers=auth, json={"messages": MESSAGES, "stream": True}
+    ) as r:
+        assert r.status_code == 200
+        assert "Hold " in "".join(r.iter_text())
+    assert len(fake_agnes.requests) == 2
 
 
 def test_disabled_without_key(client, auth, fake_agnes, monkeypatch):

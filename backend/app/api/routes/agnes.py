@@ -6,8 +6,11 @@ restricts what can be sent, and rate-limits per user so one account can't burn t
 The path mirrors the OpenAI-compatible API, so the web app uses the same client code either way.
 """
 
+import asyncio
 import json
+import logging
 import math
+import time
 from typing import Annotated, Literal
 
 import httpx
@@ -21,9 +24,12 @@ from app.services.ratelimit import SlidingWindowLimiter
 
 router = APIRouter(prefix="/agnes", tags=["agnes ai"])
 limiter = SlidingWindowLimiter(window=60.0)
+log = logging.getLogger("swarai")
 
 MAX_MESSAGES = 40
 MAX_TOTAL_CHARS = 60_000
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+MIN_RETRY_WINDOW = 3.0  # don't start another attempt with less than this many seconds of budget left
 
 
 class ChatMessage(BaseModel):
@@ -76,7 +82,40 @@ def _upstream_error(resp_status: int, detail: str) -> HTTPException:
         return HTTPException(status.HTTP_502_BAD_GATEWAY, "Agnes AI rejected the server's API key")
     if resp_status == 429:
         return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Agnes AI is busy (rate limit). Try again shortly.")
+    if resp_status >= 500:  # the details are in the server log; the person just needs to know to try again
+        return HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Agnes AI is having trouble right now. Try again in a moment."
+        )
     return HTTPException(status.HTTP_502_BAD_GATEWAY, f"Agnes AI error {resp_status}: {detail[:200]}".rstrip(": "))
+
+
+def _reply_is_usable(raw: bytes) -> bool:
+    """True if Agnes sent a JSON chat completion with some text in it."""
+    try:
+        content = json.loads(raw)["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return False
+    return bool(content.strip()) if isinstance(content, str) else bool(content)
+
+
+def _retry_after_seconds(resp: httpx.Response) -> float | None:
+    try:
+        return float(resp.headers["retry-after"])
+    except (KeyError, ValueError):
+        return None
+
+
+def _backoff(base: float, attempt: int, retry_after: float | None, deadline: float) -> float:
+    delay = base * attempt if retry_after is None else min(retry_after, 3.0)
+    return max(0.0, min(delay, deadline - time.monotonic() - MIN_RETRY_WINDOW))
+
+
+async def _relay(resp: httpx.Response):
+    try:
+        async for chunk in resp.aiter_bytes():  # decoded, since we re-serve without content-encoding
+            yield chunk
+    finally:
+        await resp.aclose()
 
 
 @router.post("/v1/chat/completions")
@@ -103,40 +142,62 @@ async def chat_completions(body: ChatRequest, user: CurrentUser, client: AgnesCl
         "max_tokens": min(body.max_tokens, settings.agnes_max_tokens),
         "stream": body.stream,
     }
-    upstream = client.build_request(
-        "POST",
-        f"{settings.agnes_base_url.rstrip('/')}/chat/completions",
-        json=payload,
-        headers={"Authorization": f"Bearer {settings.agnes_api_key}"},
-    )
-    try:
-        resp = await client.send(upstream, stream=True)
-    except httpx.TimeoutException as exc:
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "Agnes AI took too long to answer") from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach Agnes AI") from exc
+    url = f"{settings.agnes_base_url.rstrip('/')}/chat/completions"
+    headers = {"Authorization": f"Bearer {settings.agnes_api_key}"}
+    deadline = time.monotonic() + settings.agnes_retry_budget_seconds
+    last_error: HTTPException | None = None
 
-    if resp.status_code >= 400:
-        raw = await resp.aread()
-        await resp.aclose()
-        raise _upstream_error(resp.status_code, raw.decode(errors="replace"))
-
-    if body.stream and resp.headers.get("content-type", "").startswith("text/event-stream"):
-
-        async def relay():
-            try:
-                async for chunk in resp.aiter_bytes():  # decoded, since we re-serve without content-encoding
-                    yield chunk
-            finally:
+    # Agnes is an outside service, so now and then a call times out, gets a 429/5xx or comes back empty. Those are
+    # retried a couple of times (within a time budget) before the browser is told anything went wrong.
+    for attempt in range(1, max(1, settings.agnes_max_attempts) + 1):
+        remaining = deadline - time.monotonic()
+        if attempt > 1 and remaining < MIN_RETRY_WINDOW:
+            break
+        attempt_timeout = max(MIN_RETRY_WINDOW, min(remaining, settings.agnes_timeout_seconds))
+        upstream = client.build_request(
+            "POST",
+            url,
+            json=payload,
+            headers=headers,
+            timeout=httpx.Timeout(attempt_timeout, connect=min(10.0, attempt_timeout)),
+        )
+        started = time.monotonic()
+        retry_after: float | None = None
+        try:
+            resp = await client.send(upstream, stream=True)
+        except httpx.TimeoutException:
+            last_error = HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "Agnes AI took too long to answer")
+            log.warning("Agnes attempt %d: timed out after %.1fs", attempt, time.monotonic() - started)
+        except httpx.HTTPError as exc:
+            last_error = HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach Agnes AI")
+            log.warning("Agnes attempt %d: connection failed (%s)", attempt, type(exc).__name__)
+        else:
+            if resp.status_code >= 400:
+                raw = await resp.aread()
                 await resp.aclose()
-
-        return StreamingResponse(relay(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
-
-    try:
-        data = (await resp.aread()).decode()
-    finally:
-        await resp.aclose()
-    try:
-        return JSONResponse(json.loads(data))
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Agnes AI sent an unreadable reply") from exc
+                last_error = _upstream_error(resp.status_code, raw.decode(errors="replace"))
+                log.warning(
+                    "Agnes attempt %d: HTTP %d %s", attempt, resp.status_code, raw[:200].decode(errors="replace")
+                )
+                if resp.status_code not in RETRYABLE_STATUSES:
+                    raise last_error
+                retry_after = _retry_after_seconds(resp)
+            elif body.stream and resp.headers.get("content-type", "").startswith("text/event-stream"):
+                return StreamingResponse(
+                    _relay(resp), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+                )
+            else:
+                try:
+                    raw = await resp.aread()
+                finally:
+                    await resp.aclose()
+                if _reply_is_usable(raw):
+                    log.info("Agnes attempt %d: ok in %.1fs", attempt, time.monotonic() - started)
+                    return JSONResponse(json.loads(raw))
+                last_error = HTTPException(
+                    status.HTTP_502_BAD_GATEWAY, "Agnes AI didn't send a usable answer. Try again in a moment."
+                )
+                log.warning("Agnes attempt %d: unusable reply: %s", attempt, raw[:300].decode(errors="replace"))
+        if attempt < settings.agnes_max_attempts:
+            await asyncio.sleep(_backoff(settings.agnes_retry_backoff_seconds, attempt, retry_after, deadline))
+    raise last_error or HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach Agnes AI")

@@ -1202,10 +1202,15 @@ Statuses: ok, flat, sharp, late, early, held (a repeated note that was not re-st
 Coach like a warm, direct teacher: specific and practical, encouraging without flattery. Name notes exactly as the data does, e.g. "Ga (note 5)".
 Use riyaz and sargam vocabulary when the note names are sargam. If the take came from the built-in demo singer, say so briefly.`;
 const AGNES_REPORT_PROMPT = AGNES_INTRO + `
-Reply with ONLY a JSON object, no markdown fences, in this shape:
+Reply with ONLY a JSON object: no markdown fences, no text before or after it, start with { and end with }.
+"tips" and "plan" must be arrays of plain strings, never objects. Shape:
 {"headline": "one-sentence verdict, at most 18 words",
  "tips": ["2 to 4 items, most important first, each at most 35 words"],
- "plan": ["exactly 3 practice steps for the next 10 minutes, each starting with the minutes in brackets like (4 min), totalling 10 minutes"]}`;
+ "plan": ["exactly 3 practice steps for the next 10 minutes, each starting with the minutes in brackets like (4 min), totalling 10 minutes"]}
+Example of a valid reply:
+{"headline": "Steady pitch, but you rush the middle of the phrase.",
+ "tips": ["Ga (note 3) is about 35¢ flat; aim a little higher and hold it to the end of the beat.", "You start most notes about 80 ms late, so lead with the beat click."],
+ "plan": ["(4 min) Loop notes 3–6 slowly with the reference playing.", "(3 min) Clap the rhythm with the click, then hum it.", "(3 min) Record one full take and compare scores."]}`;
 const AGNES_CHAT_PROMPT = AGNES_INTRO + `
 Your first coaching report for this take is in the conversation as JSON. Now answer the performer's follow-up questions in plain text:
 at most 120 words, no markdown headings or tables, short paragraphs or a few dashes are fine.
@@ -1281,23 +1286,73 @@ async function agnesChat(messages, {stream=false, onDelta, maxTokens=900, temper
       res=await fetch(`${base}/chat/completions`, {method:'POST', headers, signal:ctrl.signal,
         body:JSON.stringify({model, messages, temperature, max_tokens:maxTokens, stream})});
     }catch(err){
-      throw new Error(err.name==='AbortError' ? 'Agnes AI took too long to answer. Try again.'
-        : "Couldn't reach Agnes AI. Check your internet connection. If it keeps failing, your browser may be blocking direct calls; use a server proxy (Agnes settings → Advanced).");
+      throw agnesError(err.name==='AbortError' ? 'Agnes AI took too long to answer. Try again.'
+        : "Couldn't reach Agnes AI. Check your internet connection. If it keeps failing, your browser may be blocking direct calls; use a server proxy (Agnes settings → Advanced).", {retryable:true});
     }
     if(!res.ok){
       const message=agnesErrorMessage(res.status, await res.json().catch(()=>null));
       if(server && res.status===401) signOut(true);
-      throw new Error(message);
+      // Busy or flaky upstream: worth another go. A rejected key, a bad URL or an expired session is not.
+      const retryable=[429,500,502,503,504].includes(res.status) && !/api key|didn't accept/i.test(message);
+      const seconds=parseFloat(res.headers.get('Retry-After'));
+      throw agnesError(message, {status:res.status, retryable, retryAfterMs:Number.isFinite(seconds) ? seconds*1000 : undefined});
     }
     if(stream && res.body && (res.headers.get('content-type')||'').includes('text/event-stream')) return await readSSE(res.body, onDelta);
-    const data=await res.json();
+    const data=await res.json().catch(()=>null);
+    if(!data) throw agnesError('Agnes AI sent an unreadable reply.', {retryable:true});
     const text=messageText(data?.choices?.[0]?.message?.content);
     if(text && onDelta) onDelta(text);
     return text;
   } catch(err){
-    if(err.name==='AbortError') throw new Error('Agnes AI took too long to answer. Try again.');
+    if(err.name==='AbortError') throw agnesError('Agnes AI took too long to answer. Try again.', {retryable:true});
     throw err;
   } finally { clearTimeout(timer); }
+}
+function agnesError(message, props){ return Object.assign(new Error(message), props); }
+
+// For the follow-up chat: same quiet retries, but never once words have started appearing on screen.
+async function agnesChatRetrying(messages, opts={}, {chat=agnesChat, sleep=ms=>new Promise(r=>setTimeout(r,ms)), attempts=3}={}){
+  let started=false;
+  const onDelta=opts.onDelta ? d=>{ started=true; opts.onDelta(d); } : undefined;
+  for(let i=1; ; i++){
+    try{
+      const text=await chat(messages, {...opts, onDelta});
+      if(text.trim() || started || i>=attempts) return text;   // an empty answer is retried too
+    }catch(err){
+      if(!err.retryable || started || i>=attempts) throw err;
+      await sleep(Math.min(err.retryAfterMs ?? 700*i, 4000));
+      continue;
+    }
+    await sleep(700*i);
+  }
+}
+
+// Asks Agnes for the coaching report and keeps trying (quietly) when a call fails for a temporary reason or the
+// answer can't be read, so a presenter never has to press "Try again". `chat` and `sleep` are injectable for tests.
+async function agnesReportWithRetries(messages, {chat=agnesChat, sleep=ms=>new Promise(r=>setTimeout(r,ms)), attempts=3, isStale=()=>false, onRetry}={}){
+  let lastError=null;
+  for(let attempt=1; attempt<=attempts; attempt++){
+    // a retry repeats the request with one extra reminder instead of echoing back a reply that was no good
+    const ask = attempt===1 ? messages : [...messages.slice(0,-1), {...messages[messages.length-1], content:messages[messages.length-1].content+'\n\nReturn ONLY the JSON object, starting with { and ending with }.'}];
+    try{
+      const text=await chat(ask, {maxTokens:1200, temperature:attempt===1?.3:.2, timeoutMs:30000});
+      if(isStale()) return null;
+      const report=parseAgnesReport(text);
+      if(report) return {report, text};
+      console.warn(`Agnes reply could not be read (attempt ${attempt}/${attempts}). Reply was:`, text);
+      lastError=agnesError(text.trim() ? "its reply couldn't be read." : 'it sent back an empty reply.', {retryable:true});
+    }catch(err){
+      if(!err.retryable) throw err;
+      console.warn(`Agnes call failed (attempt ${attempt}/${attempts}):`, err.message);
+      lastError=err;
+    }
+    if(attempt<attempts){
+      onRetry?.(attempt);
+      await sleep(Math.min(lastError.retryAfterMs ?? 700*attempt, 4000));
+      if(isStale()) return null;
+    }
+  }
+  throw lastError;
 }
 // Models don't always follow "reply with only JSON" to the letter, so reading the reply is deliberately forgiving:
 // reasoning blocks and code fences are dropped, every balanced {...} in the text is tried, trailing commas are
@@ -1390,23 +1445,13 @@ async function requestAgnesCoaching(res){
   showAgnesLoading();
   const messages=[{role:'system', content:AGNES_REPORT_PROMPT}, {role:'user', content:takeSummaryForAgnes(res)}];
   try{
-    let text=await agnesChat(messages, {maxTokens:1200});
-    let report=parseAgnesReport(text);
-    if(!report && !stale()){   // one polite retry if the reply wasn't the JSON we asked for
-      console.warn('Agnes reply could not be read, retrying. Reply was:', text);
-      // an empty assistant turn is rejected by some APIs, so only echo the reply back when there is one
-      const again=[...messages, ...(text.trim()?[{role:'assistant', content:text}]:[]), {role:'user', content:'Reply again with only the JSON object described, nothing else.'}];
-      text=await agnesChat(again, {maxTokens:1200});
-      report=parseAgnesReport(text);
-    }
-    if(stale()) return;
-    if(!report){
-      console.warn('Agnes reply could not be read. Reply was:', text);
-      throw new Error(text.trim() ? "its reply couldn't be read." : 'it sent back an empty reply.');
-    }
+    const got=await agnesReportWithRetries(messages, {isStale:stale, onRetry:()=>{
+      const msg=$('#tips .thinking'); if(msg) msg.textContent='Agnes is taking a second look…';
+    }});
+    if(!got || stale()) return;
     agnes.lastError=null; renderAgnesPill();
-    showAgnesReport(report);
-    openAgnesChat(res, messages[1].content, text, report);
+    showAgnesReport(got.report);
+    openAgnesChat(res, messages[1].content, got.text, got.report);
   }catch(err){
     if(stale()) return;
     agnes.lastError=err.message; renderAgnesPill();
@@ -1445,7 +1490,7 @@ async function askAgnes(question){
   const history=[...current.messages.slice(0,3), ...current.messages.slice(3).slice(-10)];
   let answer='';
   try{
-    answer=await agnesChat(history, {stream:true, maxTokens:400, temperature:.6, onDelta:d=>{
+    answer=await agnesChatRetrying(history, {stream:true, maxTokens:400, temperature:.6, onDelta:d=>{
       if(chat!==current) return;
       if(!answer) bubble.classList.remove('typing');
       answer+=d; bubble.textContent=answer; $('#chatLog').scrollTop=$('#chatLog').scrollHeight;

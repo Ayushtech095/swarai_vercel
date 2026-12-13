@@ -11,7 +11,10 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal, make_engine
@@ -29,16 +32,40 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def _migrate_and_seed() -> None:
-    command.upgrade(_alembic_config(), "head")
-    if get_settings().seed_melodies:
+def _seed() -> None:
+    if not get_settings().seed_melodies:
+        return
+    try:
         with SessionLocal() as db:
             log.info("Seeded %d melodies", seed_melodies(db))
+    except IntegrityError:  # another instance seeded at the very same moment; the melodies are there either way
+        log.info("Melodies were seeded by another instance")
+
+
+def _migrate_and_seed() -> None:
+    command.upgrade(_alembic_config(), "head")
+    _seed()
+
+
+def schema_is_current(url: str) -> bool:
+    """True when the database is already at the newest migration, so a cold start can skip the migration run."""
+    head = ScriptDirectory.from_config(_alembic_config()).get_current_head()
+    engine = make_engine(url)
+    try:
+        with engine.connect() as conn:
+            return MigrationContext.configure(conn).get_current_revision() == head
+    except SQLAlchemyError:
+        return False  # unreachable or not set up yet: let the full path run and report the real problem
+    finally:
+        engine.dispose()
 
 
 def prepare_database() -> None:
     settings = get_settings()
     url = settings.migration_database_url
+    if schema_is_current(url):  # the common case after the first start: nothing to migrate, no lock needed
+        _seed()
+        return
     if not url.startswith("postgresql"):
         _migrate_and_seed()  # SQLite: single process, nothing to coordinate
         return

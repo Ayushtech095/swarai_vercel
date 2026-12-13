@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     agnes_timeout_seconds: float = 60.0
     agnes_requests_per_minute: int = 15  # per signed-in user; Agnes free tier allows ~20 RPM per key
     agnes_max_tokens: int = 1200
+    # Transient failures (timeouts, 429/5xx, empty replies) are retried here so the browser rarely sees them.
+    # The whole budget must stay below the web app's own per-request timeout (30 s).
+    agnes_max_attempts: int = 3
+    agnes_retry_budget_seconds: float = 24.0
+    agnes_retry_backoff_seconds: float = 0.5
 
     @field_validator("database_url", "database_url_direct")
     @classmethod
